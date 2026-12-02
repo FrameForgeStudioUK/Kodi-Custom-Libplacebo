@@ -294,10 +294,27 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 
   CGUIDialogSettingsManualBase::OnSettingChanged(setting);
 
+  const std::string& settingId = setting->GetId();
+  if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3D ||
+      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP)
+  {
+    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+    m_ffmpegSettingsChanged |=
+        settings->SetBool(settingId, std::static_pointer_cast<const CSettingBool>(setting)->GetValue());
+    return;
+  }
+  if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH ||
+      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH)
+  {
+    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+    m_ffmpegSettingsChanged |=
+        settings->SetInt(settingId, std::static_pointer_cast<const CSettingInt>(setting)->GetValue());
+    return;
+  }
+
   auto& components = CServiceBroker::GetAppComponents();
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
 
-  const std::string& settingId = setting->GetId();
   CVideoSettings vs = appPlayer->GetVideoSettings();
   pl_options m_placeboOptions = vs.m_placeboOptions->getPlOptions();
   if (settingId == SETTING_VIDEO_INTERLACEMETHOD)
@@ -1828,6 +1845,12 @@ bool CGUIDialogVideoSettings::OnMessage(CGUIMessage& message)
   {
   case GUI_MSG_WINDOW_DEINIT:
   {
+    if (m_ffmpegSettingsChanged)
+    {
+      CServiceBroker::GetSettingsComponent()->GetSettings()->Save();
+      m_ffmpegSettingsChanged = false;
+    }
+
 	{
 	  auto& components = CServiceBroker::GetAppComponents();
 	  auto appPlayer = components.GetComponent<CApplicationPlayer>();
@@ -1885,6 +1908,19 @@ void CGUIDialogVideoSettings::InitializeSettings()
   // get all necessary setting groups
   CreateGroup(groupVideoStream, category);
   CreateGroup(groupVideo, category);
+  const auto groupFilters = AddGroup(category, 55401);
+  if (groupFilters)
+  {
+    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+    AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3D, 55402, SettingLevel::Basic,
+              settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D), false, true, 55406);
+    AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH, 55403, SettingLevel::Basic,
+              settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), "{:d}%", 1, 1, 100);
+    AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARP, 55404, SettingLevel::Basic,
+              settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP), false, true, 55406);
+    AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH, 55405, SettingLevel::Basic,
+              settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), "{:d}%", 1, 1, 100);
+  }
   CreateGroup(groupStereoscopic, category);
   CreateGroup(groupSaveAsDefault, category);
   CreateGroup(groupPreset, category);

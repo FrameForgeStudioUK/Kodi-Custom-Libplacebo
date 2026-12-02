@@ -66,6 +66,7 @@ protected:
   void InitializeSettings() override;
 
 private:
+  bool m_ffmpegSettingsChanged = false;
   int m_videoStream;
   bool m_viewModeChanged = false;
 };

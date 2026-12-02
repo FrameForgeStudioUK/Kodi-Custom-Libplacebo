@@ -15,6 +15,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ protected:
   CDVDVideoCodec::VCReturn HandleHwFatal();
   static enum AVPixelFormat GetFormat(struct AVCodecContext * avctx, const AVPixelFormat * fmt);
 
-  int  FilterOpen(const std::string& filters, bool scale, bool preserveFormat = false);
+  int  FilterOpen(const std::string& filters, bool scale);
   void FilterClose();
   CDVDVideoCodec::VCReturn FilterProcess(AVFrame* frame, bool drain = false);
   void SetFilters();
@@ -70,7 +71,36 @@ protected:
 
   std::string m_filters;
   std::string m_filters_next;
-  std::string m_enhancementFilters;
+  struct EnhancementSettings
+  {
+    int denoise;
+    int sharpen;
+    bool Enabled() const { return denoise || sharpen; }
+    bool operator==(const EnhancementSettings&) const = default;
+  };
+
+  struct EnhancementInput
+  {
+    EnhancementSettings settings;
+    int width;
+    int height;
+    int format;
+    int sarNum;
+    int sarDen;
+    AVColorSpace colorSpace;
+    AVColorRange colorRange;
+    bool operator==(const EnhancementInput&) const = default;
+  };
+
+  static EnhancementSettings ReadEnhancementSettings();
+  void ApplyEnhancement();
+  bool OpenEnhancement(const EnhancementSettings& settings);
+  void CloseEnhancement();
+
+  std::optional<EnhancementInput> m_enhancementInput;
+  AVFilterGraph* m_enhancementGraph = nullptr;
+  AVFilterContext* m_enhancementSource = nullptr;
+  AVFilterContext* m_enhancementSink = nullptr;
   int m_filterInputFormat = AV_PIX_FMT_NONE;
   AVFilterGraph* m_pFilterGraph = nullptr;
   AVFilterContext* m_pFilterIn = nullptr;

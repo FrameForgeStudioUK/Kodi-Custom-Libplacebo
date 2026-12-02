@@ -26825,9 +26825,9 @@ msgid "Sharpening strength"
 msgstr ""
 
 msgctxt "#55406"
-msgid "Applies to compatible software-decoded video. When enabled, VideoPlayer uses software decoding. Changes take effect when playback is reopened."
+msgid "Applies to compatible VideoPlayer video during playback. Enabling a filter switches hardware decoding to software for the current video stream."
 msgstr ""
 
 msgctxt "#55407"
-msgid "Adjust the filter strength. Changes take effect when playback is reopened."
+msgid "Adjust the filter strength during playback."
 msgstr ""

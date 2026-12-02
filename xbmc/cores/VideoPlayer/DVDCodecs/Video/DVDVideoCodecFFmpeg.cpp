@@ -370,27 +370,7 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
 
   m_filters.clear();
   m_filterInputFormat = AV_PIX_FMT_NONE;
-  m_enhancementFilters.clear();
-  const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-  if (settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D) && avfilter_get_by_name("hqdn3d"))
-  {
-    const double strength =
-        std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), 1, 100) / 50.0;
-    m_enhancementFilters = StringUtils::Format(
-        "hqdn3d=luma_spatial={:.2f}:chroma_spatial={:.2f}:luma_tmp={:.2f}:chroma_tmp={:.2f}",
-        4.0 * strength, 3.0 * strength, 6.0 * strength, 4.5 * strength);
-  }
-  if (settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP) && avfilter_get_by_name("unsharp"))
-  {
-    const double amount =
-        std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), 1, 100) / 100.0;
-    if (!m_enhancementFilters.empty())
-      m_enhancementFilters += ',';
-    m_enhancementFilters += StringUtils::Format("unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={:.2f}:chroma_amount=0",
-                            amount);
-  }
-  if (!m_enhancementFilters.empty())
-    CLog::LogF(LOGDEBUG, "Using software decoding for video filters: {}", m_enhancementFilters);
+  const bool enhance = ReadEnhancementSettings().Enabled();
 
   const AVCodec* pCodec = nullptr;
 
@@ -409,7 +389,7 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
   // To get hwaccels we look for decoders registered for `av1` (unless sw decoding is enforced).
   // The decoder state check is needed to successfully fallback to sw decoding if
   // necessary (on retry).
-  if (hints.codec == AV_CODEC_ID_AV1 && m_enhancementFilters.empty() &&
+  if (hints.codec == AV_CODEC_ID_AV1 && !enhance &&
       m_decoderState != STATE_HW_FAILED &&
       !(hints.codecOptions & CODEC_FORCE_SOFTWARE))
     pCodec = avcodec_find_decoder_by_name("av1");
@@ -443,7 +423,7 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
   // setup threading model
   if (!(hints.codecOptions & CODEC_FORCE_SOFTWARE))
   {
-    if (m_decoderState == STATE_NONE && m_enhancementFilters.empty())
+    if (m_decoderState == STATE_NONE && !enhance)
     {
       m_decoderState = STATE_HW_SINGLE;
     }
@@ -546,6 +526,7 @@ void CDVDVideoCodecFFmpeg::Dispose()
   }
 
   FilterClose();
+  CloseEnhancement();
 }
 
 void CDVDVideoCodecFFmpeg::SetFilters()
@@ -737,6 +718,14 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
   else if (m_eof)
   {
     return VC_EOF;
+  }
+
+  if (m_pHardware && !(m_codecControlFlags & DVD_CODEC_CTRL_DRAIN) &&
+      ReadEnhancementSettings().Enabled())
+  {
+    // VideoPlayer replays its convergence packets when switching the decoder.
+    m_decoderState = STATE_SW_MULTI;
+    return VC_REOPEN;
   }
 
   // handle hw accelerators first, they may have frames ready
@@ -956,15 +945,6 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
 
     const bool need_scale =
         std::ranges::find(m_formats, m_pDecodedFrame->format) == m_formats.end();
-    const bool enhance = !m_enhancementFilters.empty() && !need_scale;
-    const std::string baseFilters = m_filters_next;
-    if (enhance)
-    {
-      if (!m_filters_next.empty())
-        m_filters_next += ',';
-      m_filters_next += m_enhancementFilters;
-    }
-
     bool need_reopen = false;
     if (m_filters != m_filters_next)
       need_reopen = true;
@@ -989,17 +969,8 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
       m_filters = m_filters_next;
       m_filterInputFormat = m_pDecodedFrame->format;
 
-      if (FilterOpen(m_filters, need_scale, enhance) < 0)
-      {
+      if (FilterOpen(m_filters, need_scale) < 0)
         FilterClose();
-        if (enhance)
-        {
-          CLog::LogF(LOGWARNING, "Video filters unavailable for {}; using the base filter graph",
-                     av_get_pix_fmt_name(static_cast<AVPixelFormat>(m_pDecodedFrame->format)));
-          if (FilterOpen(baseFilters, need_scale) < 0)
-            FilterClose();
-        }
-      }
     }
 
     if (m_pFilterGraph && !m_filterEof)
@@ -1025,6 +996,7 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
 
 bool CDVDVideoCodecFFmpeg::SetPictureParams(VideoPicture* pVideoPicture)
 {
+  ApplyEnhancement();
   if (!GetPictureCommon(pVideoPicture))
     return false;
 
@@ -1070,6 +1042,7 @@ void CDVDVideoCodecFFmpeg::Reset()
   m_filters.clear();
   m_filterInputFormat = AV_PIX_FMT_NONE;
   FilterClose();
+  CloseEnhancement();
   m_dropCtrl.Reset(false);
 }
 
@@ -1445,7 +1418,7 @@ bool CDVDVideoCodecFFmpeg::GetPictureCommon(VideoPicture* pVideoPicture)
   return true;
 }
 
-int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale, bool preserveFormat)
+int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
 {
   int result;
 
@@ -1469,9 +1442,6 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale, boo
 
   const AVFilter* srcFilter = avfilter_get_by_name("buffer");
   const AVFilter* outFilter = avfilter_get_by_name("buffersink"); // should be last filter in the graph for now
-
-  if (preserveFormat)
-    avfilter_graph_set_auto_convert(m_pFilterGraph, AVFILTER_AUTO_CONVERT_NONE);
 
   const AVRational sar = m_pDecodedFrame->sample_aspect_ratio;
   std::string args = StringUtils::Format(
@@ -1636,6 +1606,124 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::FilterProcess(AVFrame* frame, boo
   m_pFrame->best_effort_timestamp = m_pFrame->pts;
 
   return VC_PICTURE;
+}
+
+CDVDVideoCodecFFmpeg::EnhancementSettings CDVDVideoCodecFFmpeg::ReadEnhancementSettings()
+{
+  static const bool hasDenoise = avfilter_get_by_name("hqdn3d") != nullptr;
+  static const bool hasSharpen = avfilter_get_by_name("unsharp") != nullptr;
+  const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+  return {
+      hasDenoise && settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D)
+          ? std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), 1, 100)
+          : 0,
+      hasSharpen && settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP)
+          ? std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), 1, 100)
+          : 0,
+  };
+}
+
+void CDVDVideoCodecFFmpeg::CloseEnhancement()
+{
+  avfilter_graph_free(&m_enhancementGraph);
+  m_enhancementSource = nullptr;
+  m_enhancementSink = nullptr;
+  m_enhancementInput.reset();
+}
+
+bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
+{
+  m_enhancementGraph = avfilter_graph_alloc();
+  if (!m_enhancementGraph)
+    return false;
+
+  avfilter_graph_set_auto_convert(m_enhancementGraph, AVFILTER_AUTO_CONVERT_NONE);
+  const AVRational sar = m_pFrame->sample_aspect_ratio;
+  std::string chain = StringUtils::Format(
+      "buffer@source=video_size={}x{}:pix_fmt={}:time_base=1/{}:pixel_aspect={}/{}",
+      m_pFrame->width, m_pFrame->height, m_pFrame->format, AV_TIME_BASE,
+      sar.num > 0 && sar.den > 0 ? sar.num : 1, sar.num > 0 && sar.den > 0 ? sar.den : 1);
+#if LIBAVFILTER_VERSION_MAJOR >= 10
+  chain += StringUtils::Format(":colorspace={}:range={}", static_cast<int>(m_pFrame->colorspace),
+                               static_cast<int>(m_pFrame->color_range));
+#endif
+  if (settings.denoise)
+  {
+    const double strength = settings.denoise / 50.0;
+    chain += StringUtils::Format(
+        ",hqdn3d=luma_spatial={:.2f}:chroma_spatial={:.2f}:luma_tmp={:.2f}:chroma_tmp={:.2f}",
+        4.0 * strength, 3.0 * strength, 6.0 * strength, 4.5 * strength);
+  }
+  if (settings.sharpen)
+  {
+    chain += StringUtils::Format(
+        ",unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={:.2f}:chroma_amount=0",
+        settings.sharpen / 100.0);
+  }
+  chain += ",buffersink@sink";
+
+  AVFilterInOut* inputs = nullptr;
+  AVFilterInOut* outputs = nullptr;
+  const int result =
+      avfilter_graph_parse2(m_enhancementGraph, chain.c_str(), &inputs, &outputs);
+  const bool connected = result >= 0 && !inputs && !outputs;
+  avfilter_inout_free(&inputs);
+  avfilter_inout_free(&outputs);
+  if (!connected || avfilter_graph_config(m_enhancementGraph, nullptr) < 0)
+    return false;
+
+  m_enhancementSource = avfilter_graph_get_filter(m_enhancementGraph, "buffer@source");
+  m_enhancementSink = avfilter_graph_get_filter(m_enhancementGraph, "buffersink@sink");
+  return m_enhancementSource && m_enhancementSink;
+}
+
+void CDVDVideoCodecFFmpeg::ApplyEnhancement()
+{
+  const auto settings = ReadEnhancementSettings();
+  if (!settings.Enabled())
+  {
+    if (m_enhancementInput)
+      CloseEnhancement();
+    return;
+  }
+
+  if (!m_pFrame->data[0])
+    return;
+
+  const EnhancementInput input{
+      settings, m_pFrame->width, m_pFrame->height, m_pFrame->format,
+      m_pFrame->sample_aspect_ratio.num, m_pFrame->sample_aspect_ratio.den,
+      m_pFrame->colorspace, m_pFrame->color_range};
+
+  // These filters output one frame immediately. Retire the graph at a frame boundary so
+  // denoising history is reset without flushing the upstream deinterlacer or decoder.
+  if (m_enhancementInput != input)
+  {
+    CloseEnhancement();
+    if (!OpenEnhancement(settings))
+    {
+      CLog::LogF(LOGWARNING, "Video filters unavailable for pixel format {}",
+                 av_get_pix_fmt_name(static_cast<AVPixelFormat>(input.format)));
+      CloseEnhancement();
+    }
+    m_enhancementInput = input;
+  }
+
+  if (!m_enhancementGraph)
+    return;
+
+  av_frame_unref(m_pFilterFrame);
+  if (av_buffersrc_add_frame_flags(m_enhancementSource, m_pFrame, AV_BUFFERSRC_FLAG_KEEP_REF) < 0 ||
+      av_buffersink_get_frame(m_enhancementSink, m_pFilterFrame) < 0)
+  {
+    CLog::LogF(LOGWARNING, "Could not filter the current video frame");
+    CloseEnhancement();
+    m_enhancementInput = input;
+    return;
+  }
+
+  av_frame_unref(m_pFrame);
+  av_frame_move_ref(m_pFrame, m_pFilterFrame);
 }
 
 unsigned CDVDVideoCodecFFmpeg::GetConvergeCount()

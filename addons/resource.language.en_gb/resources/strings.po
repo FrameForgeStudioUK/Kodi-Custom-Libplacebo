@@ -26831,3 +26831,19 @@ msgstr ""
 msgctxt "#55407"
 msgid "Adjust the filter strength during playback."
 msgstr ""
+
+msgctxt "#55408"
+msgid "HDR & Colour"
+msgstr ""
+
+msgctxt "#55409"
+msgid "Advanced libplacebo"
+msgstr ""
+
+msgctxt "#55410"
+msgid "GLSL Shaders"
+msgstr ""
+
+msgctxt "#55411"
+msgid "Back to Video settings"
+msgstr ""

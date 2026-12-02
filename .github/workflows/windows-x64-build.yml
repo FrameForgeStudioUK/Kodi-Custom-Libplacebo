@@ -2,7 +2,7 @@ name: Windows x64 build
 
 on:
   push:
-    branches: [build-validation, feature-ffmpeg-filters]
+    branches: [build-validation, feature-ffmpeg-filters, integrated-kodi-build]
   workflow_dispatch:
 
 permissions:
@@ -46,7 +46,11 @@ jobs:
         run: call download-msys2.bat
 
       - name: Configure, compile and package Kodi
-        run: call BuildSetup.bat clean noprompt nobinaryaddons sh
+        shell: pwsh
+        run: |
+          cmd.exe /c 'call BuildSetup.bat clean noprompt nobinaryaddons sh' 2>&1 |
+            Tee-Object -FilePath "$env:GITHUB_WORKSPACE/windows-build.log"
+          exit $LASTEXITCODE
 
       - name: Verify build outputs
         run: |
@@ -59,3 +63,16 @@ jobs:
           name: kodi-windows-x64-installer
           path: project/Win32BuildSetup/KodiSetup-*.exe
           if-no-files-found: error
+
+      - name: Build and run Kodi tests
+        run: call run-tests.bat
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kodi-windows-x64-build-logs
+          path: |
+            windows-build.log
+            kodi-build.x64/gtestresults.xml
+            kodi-build.x64/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore

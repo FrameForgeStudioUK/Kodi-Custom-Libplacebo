@@ -276,6 +276,16 @@ using namespace XFILE;
 #define SETTING_LIB_PLACEBO_DOLBY_VISION_ENABLED                "video.libplacebo.dolby_vision_enabled"
 #define SETTING_LIB_PLACEBO_HDR10_PLUS_ENABLED                  "video.libplacebo.hdr10_plus_enabled"
 
+namespace
+{
+constexpr char SETTING_VIDEO_HDR_PAGE[] = "video.page.hdr";
+constexpr char SETTING_VIDEO_ADVANCED_PAGE[] = "video.page.advanced";
+constexpr char SETTING_VIDEO_SHADERS_PAGE[] = "video.page.shaders";
+constexpr char SETTING_VIDEO_MAIN_PAGE[] = "video.page.main";
+constexpr int VIDEO_SETTINGS_LIST = 5;
+constexpr int LABEL_VIDEO_PAGES[] = {13395, 55408, 55409, 55410};
+} // namespace
+
 #define CreateGroup(thegroup,thecategory) std::shared_ptr<CSettingGroup> thegroup = AddGroup(thecategory); if (thegroup == NULL) {CLog::Log(LOGERROR, "CGUIDialogLibplacebo: unable to setup settings");  return; }
 
 
@@ -1428,6 +1438,20 @@ void CGUIDialogVideoSettings::OnSettingAction(const std::shared_ptr<const CSetti
   CGUIDialogSettingsManualBase::OnSettingChanged(setting);
 
   const std::string& settingId = setting->GetId();
+  if (settingId == SETTING_VIDEO_HDR_PAGE || settingId == SETTING_VIDEO_ADVANCED_PAGE ||
+      settingId == SETTING_VIDEO_SHADERS_PAGE || settingId.starts_with(SETTING_VIDEO_MAIN_PAGE))
+  {
+    if (settingId == SETTING_VIDEO_HDR_PAGE)
+      ShowPage(1);
+    else if (settingId == SETTING_VIDEO_ADVANCED_PAGE)
+      ShowPage(2);
+    else if (settingId == SETTING_VIDEO_SHADERS_PAGE)
+      ShowPage(3);
+    else
+      ShowPage(0);
+    return;
+  }
+
   CVideoSettings vs = appPlayer->GetVideoSettings();
   pl_options m_placeboOptions = vs.m_placeboOptions->getPlOptions();
   if (settingId == SETTING_VIDEO_CALIBRATION)
@@ -1832,7 +1856,7 @@ void CGUIDialogVideoSettings::SetupView()
 {
   CGUIDialogSettingsManualBase::SetupView();
 
-  SetHeading(13395);
+  SetHeading(LABEL_VIDEO_PAGES[m_iCategory]);
   SET_CONTROL_HIDDEN(CONTROL_SETTINGS_OKAY_BUTTON);
   SET_CONTROL_HIDDEN(CONTROL_SETTINGS_CUSTOM_BUTTON);
   SET_CONTROL_LABEL(CONTROL_SETTINGS_CANCEL_BUTTON, 15067);
@@ -1867,8 +1891,21 @@ bool CGUIDialogVideoSettings::OnMessage(CGUIMessage& message)
   return CGUIDialogSettingsBase::OnMessage(message);
 }
 
+void CGUIDialogVideoSettings::ShowPage(int page)
+{
+  m_iCategory = page;
+  CreateSettings();
+  SetHeading(LABEL_VIDEO_PAGES[m_iCategory]);
+  SET_CONTROL_FOCUS(VIDEO_SETTINGS_LIST, 0);
+}
+
 bool CGUIDialogVideoSettings::OnBack(int actionID)
 {
+  if (m_iCategory != 0)
+  {
+    ShowPage(0);
+    return true;
+  }
   return CGUIDialogSettingsBase::OnBack(actionID);
 }
 
@@ -1905,7 +1942,25 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	return;
   }
 
-  // get all necessary setting groups
+  const bool libplacebo = appPlayer->Supports(RENDERFEATURE_LIBPLACEBO);
+  const auto hdrCategory = AddCategory("videohdr", 55408);
+  const auto advancedCategory = AddCategory("videolibplacebo", 55409);
+  const auto shadersCategory = AddCategory("videoshaders", 55410);
+  CreateGroup(groupPages, category);
+  AddButton(groupPages, SETTING_VIDEO_HDR_PAGE, 55408, SettingLevel::Basic);
+  if (libplacebo)
+  {
+    AddButton(groupPages, SETTING_VIDEO_ADVANCED_PAGE, 55409, SettingLevel::Basic);
+    AddButton(groupPages, SETTING_VIDEO_SHADERS_PAGE, 55410, SettingLevel::Basic);
+  }
+
+  CreateGroup(groupHdrBack, hdrCategory);
+  CreateGroup(groupAdvancedBack, advancedCategory);
+  CreateGroup(groupShadersBack, shadersCategory);
+  AddButton(groupHdrBack, "video.page.main.hdr", 55411, SettingLevel::Basic);
+  AddButton(groupAdvancedBack, "video.page.main.advanced", 55411, SettingLevel::Basic);
+  AddButton(groupShadersBack, "video.page.main.shaders", 55411, SettingLevel::Basic);
+
   CreateGroup(groupVideoStream, category);
   CreateGroup(groupVideo, category);
   const auto groupFilters = AddGroup(category, 55401);
@@ -1923,25 +1978,27 @@ void CGUIDialogVideoSettings::InitializeSettings()
   }
   CreateGroup(groupStereoscopic, category);
   CreateGroup(groupSaveAsDefault, category);
-  CreateGroup(groupPreset, category);
-  CreateGroup(groupLpFile, category);
-  CreateGroup(groupLpReset, category);
-  CreateGroup(groupOptions, category);
-  CreateGroup(groupColorAjustment, category);
-  CreateGroup(groupPeakDetect, category);
-  CreateGroup(groupColorMap, category);
-  CreateGroup(groupToneMappingConstants, category);
-  CreateGroup(groupGamutMappingConstants, category);
-  CreateGroup(groupSdr, category);
-  CreateGroup(groupScaler, category);
-  CreateGroup(groupMixer, category);
-  CreateGroup(groupDeinterlace, category);
-  CreateGroup(groupDeband, category);
-  CreateGroup(groupSigmoid, category);
-  CreateGroup(groupDither, category);
-  CreateGroup(groupCone, category);
-  CreateGroup(groupMisc, category);
-  CreateGroup(groupLut, category);
+  CreateGroup(groupPreset, advancedCategory);
+  CreateGroup(groupLpFile, advancedCategory);
+  CreateGroup(groupLpReset, advancedCategory);
+  CreateGroup(groupOptions, hdrCategory);
+  CreateGroup(groupNativeColour, hdrCategory);
+  CreateGroup(groupRTX, advancedCategory);
+  CreateGroup(groupColorAjustment, hdrCategory);
+  CreateGroup(groupPeakDetect, hdrCategory);
+  CreateGroup(groupColorMap, hdrCategory);
+  CreateGroup(groupToneMappingConstants, hdrCategory);
+  CreateGroup(groupGamutMappingConstants, hdrCategory);
+  CreateGroup(groupSdr, hdrCategory);
+  CreateGroup(groupScaler, advancedCategory);
+  CreateGroup(groupMixer, advancedCategory);
+  CreateGroup(groupDeinterlace, advancedCategory);
+  CreateGroup(groupDeband, advancedCategory);
+  CreateGroup(groupSigmoid, advancedCategory);
+  CreateGroup(groupDither, advancedCategory);
+  CreateGroup(groupCone, hdrCategory);
+  CreateGroup(groupMisc, advancedCategory);
+  CreateGroup(groupLut, hdrCategory);
 
   auto skin = CServiceBroker::GetGUI()->GetSkinInfo();
   const bool usePopup = skin && skin->HasSkinFile("DialogSlider.xml");
@@ -2046,9 +2103,9 @@ void CGUIDialogVideoSettings::InitializeSettings()
   if (appPlayer->Supports(RENDERFEATURE_POSTPROCESS))    AddToggle(groupVideo, SETTING_VIDEO_POSTPROCESS, 16400, SettingLevel::Basic, videoSettings.m_PostProcess);
   if(!appPlayer->Supports(RENDERFEATURE_LIBPLACEBO))
   {
-	if (appPlayer->Supports(RENDERFEATURE_BRIGHTNESS))     AddPercentageSlider(groupVideo, SETTING_VIDEO_BRIGHTNESS, 464, SettingLevel::Basic, static_cast<int>(videoSettings.m_Brightness), 14047, 1, 464, usePopup);
-	if (appPlayer->Supports(RENDERFEATURE_CONTRAST))       AddPercentageSlider(groupVideo, SETTING_VIDEO_CONTRAST, 465, SettingLevel::Basic, static_cast<int>(videoSettings.m_Contrast), 14047, 1, 465, usePopup);
-	if (appPlayer->Supports(RENDERFEATURE_GAMMA))          AddPercentageSlider(groupVideo, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, static_cast<int>(videoSettings.m_Gamma), 14047, 1, 466, usePopup);
+	if (appPlayer->Supports(RENDERFEATURE_BRIGHTNESS))     AddPercentageSlider(groupNativeColour, SETTING_VIDEO_BRIGHTNESS, 464, SettingLevel::Basic, static_cast<int>(videoSettings.m_Brightness), 14047, 1, 464, usePopup);
+	if (appPlayer->Supports(RENDERFEATURE_CONTRAST))       AddPercentageSlider(groupNativeColour, SETTING_VIDEO_CONTRAST, 465, SettingLevel::Basic, static_cast<int>(videoSettings.m_Contrast), 14047, 1, 465, usePopup);
+	if (appPlayer->Supports(RENDERFEATURE_GAMMA))          AddPercentageSlider(groupNativeColour, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, static_cast<int>(videoSettings.m_Gamma), 14047, 1, 466, usePopup);
   }
   if (appPlayer->Supports(RENDERFEATURE_NOISE))          AddSlider(groupVideo, SETTING_VIDEO_VDPAU_NOISE, 16312, SettingLevel::Basic, videoSettings.m_NoiseReduction, "{:2.2f}", 0.0f, 0.01f, 1.0f, 16312, usePopup);
   if (appPlayer->Supports(RENDERFEATURE_SHARPNESS))      AddSlider(groupVideo, SETTING_VIDEO_VDPAU_SHARPNESS, 16313, SettingLevel::Basic, videoSettings.m_Sharpness, "{:2.2f}", -1.0f, 0.02f, 1.0f, 16313, usePopup);
@@ -2064,9 +2121,9 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	entries.emplace_back(36557, VS_TONEMAPMETHOD_ACES);
 	entries.emplace_back(36558, VS_TONEMAPMETHOD_HABLE);
 
-	AddSpinner(groupVideo, SETTING_VIDEO_TONEMAP_METHOD, 36553, SettingLevel::Basic,
+	AddSpinner(groupNativeColour, SETTING_VIDEO_TONEMAP_METHOD, 36553, SettingLevel::Basic,
 	  videoSettings.m_ToneMapMethod, entries, false, visible);
-	AddSlider(groupVideo, SETTING_VIDEO_TONEMAP_PARAM, 36556, SettingLevel::Basic,
+	AddSlider(groupNativeColour, SETTING_VIDEO_TONEMAP_PARAM, 36556, SettingLevel::Basic,
 	  videoSettings.m_ToneMapParam, "{:2.2f}", 0.1f, 0.1f, 5.0f, 36556, usePopup, false,
 	  visible);
   }
@@ -2121,11 +2178,11 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	entries.emplace_back(55390, static_cast<int>(SettinglibPlaceboNvRtxPipelineEnabled::AUTO));
 	entries.emplace_back(55391, static_cast<int>(SettinglibPlaceboNvRtxPipelineEnabled::NO));
 	entries.emplace_back(55392, static_cast<int>(SettinglibPlaceboNvRtxPipelineEnabled::YES));
-	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_NV_RTX_PIPELINE_ENABLED, 55388, SettingLevel::Basic, videoSettings.m_PlaceboNvRtxPipelineEnabled, entries);
-	AddToggle(groupOptions, SETTING_LIB_PLACEBO_NV_SUPER_RESOLUTION_ENABLED, 55386, SettingLevel::Basic, videoSettings.m_PlaceboNvSuperResolutionEnabled);
+	AddSpinner(groupRTX, SETTING_LIB_PLACEBO_NV_RTX_PIPELINE_ENABLED, 55388, SettingLevel::Basic, videoSettings.m_PlaceboNvRtxPipelineEnabled, entries);
+	AddToggle(groupRTX, SETTING_LIB_PLACEBO_NV_SUPER_RESOLUTION_ENABLED, 55386, SettingLevel::Basic, videoSettings.m_PlaceboNvSuperResolutionEnabled);
 	AddToggle(groupOptions, SETTING_LIB_PLACEBO_NV_RTX_HDR_ENABLED, 55387, SettingLevel::Basic, videoSettings.m_PlaceboNvRtxHdrEnabled);
-	AddToggle(groupOptions, SETTING_LIB_PLACEBO_NV_RTX_DISABLE_SCALERS, 55389, SettingLevel::Basic, videoSettings.m_PlaceboNvRtxDisableScalers);
-	AddSlider(groupOptions, SETTING_LIB_PLACEBO_VSR_GAMMA_CORRECTION, 55393, SettingLevel::Basic, videoSettings.m_PlaceboVsrGammaCorrection, "{0:5.3f}", (float) 0.5, (float) .001, (float) 2.0, 55393, usePopup);
+	AddToggle(groupRTX, SETTING_LIB_PLACEBO_NV_RTX_DISABLE_SCALERS, 55389, SettingLevel::Basic, videoSettings.m_PlaceboNvRtxDisableScalers);
+	AddSlider(groupRTX, SETTING_LIB_PLACEBO_VSR_GAMMA_CORRECTION, 55393, SettingLevel::Basic, videoSettings.m_PlaceboVsrGammaCorrection, "{0:5.3f}", (float) 0.5, (float) .001, (float) 2.0, 55393, usePopup);
 	AddToggle(groupOptions, SETTING_LIB_PLACEBO_DOLBY_VISION_ENABLED, 55394, SettingLevel::Basic, videoSettings.m_PlaceboDolbyVisionEnabled);
 	AddToggle(groupOptions, SETTING_LIB_PLACEBO_HDR10_PLUS_ENABLED, 55395, SettingLevel::Basic, videoSettings.m_PlaceboHdr10PlusEnabled);
 
@@ -2355,10 +2412,10 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	//AddToggle(groupMisc, SETTING_LIB_PLACEBO_VIDEO_DEBUG_OSD, 55356, SettingLevel::Basic, videoSettings.m_PlaceboVideoDebugOsd);
 	AddToggle(groupMisc, SETTING_LIB_PLACEBO_DEBUG_HIDE, 55370, SettingLevel::Basic, videoSettings.m_PlaceboDebugHide);
 
-	InitializeShaderMenu(videoSettings, category);
-	CreateGroup(groupShaderLoad, category);
+	CreateGroup(groupShaderLoad, shadersCategory);
 	AddToggle(groupShaderLoad, SETTING_LIB_PLACEBO_SHADER_APPLY, 55338, SettingLevel::Basic, videoSettings.m_PlaceboShaderApply);
 	AddButton(groupShaderLoad, SETTING_LIB_PLACEBO_SHADER_ADD, 55334, SettingLevel::Basic);
+	InitializeShaderMenu(videoSettings, shadersCategory);
 
 
   }

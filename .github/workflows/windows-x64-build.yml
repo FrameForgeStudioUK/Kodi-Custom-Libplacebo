@@ -1,0 +1,61 @@
+name: Windows x64 build
+
+on:
+  push:
+    branches: [build-validation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: cmd
+        working-directory: tools/buildsteps/windows/x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Record toolchain and source revisions
+        run: |
+          git rev-parse HEAD || exit /b 1
+          git submodule status --recursive || exit /b 1
+          cmake --version || exit /b 1
+          java -version || exit /b 1
+          "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationVersion || exit /b 1
+
+      - name: Install NSIS if needed
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and
+              !(Test-Path "$env:ProgramFiles\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Download Kodi dependencies
+        run: call download-dependencies.bat
+
+      - name: Set up MSYS2
+        run: call download-msys2.bat
+
+      - name: Configure, compile and package Kodi
+        run: call BuildSetup.bat clean noprompt nobinaryaddons sh
+
+      - name: Verify build outputs
+        run: |
+          if not exist "..\..\..\..\kodi-build.x64\Release\kodi.exe" exit /b 1
+          if not exist "..\..\..\..\kodi-build.x64\Release\libplacebo-371.dll" exit /b 1
+          dir /b "..\..\..\..\project\Win32BuildSetup\KodiSetup-*.exe" || exit /b 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kodi-windows-x64-installer
+          path: project/Win32BuildSetup/KodiSetup-*.exe
+          if-no-files-found: error

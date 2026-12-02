@@ -53,9 +53,9 @@ protected:
   CDVDVideoCodec::VCReturn HandleHwFatal();
   static enum AVPixelFormat GetFormat(struct AVCodecContext * avctx, const AVPixelFormat * fmt);
 
-  int  FilterOpen(const std::string& filters, bool scale);
+  int  FilterOpen(const std::string& filters, bool scale, bool preserveFormat = false);
   void FilterClose();
-  CDVDVideoCodec::VCReturn FilterProcess(AVFrame* frame);
+  CDVDVideoCodec::VCReturn FilterProcess(AVFrame* frame, bool drain = false);
   void SetFilters();
   void UpdateName();
   bool SetPictureParams(VideoPicture* pVideoPicture);
@@ -70,11 +70,14 @@ protected:
 
   std::string m_filters;
   std::string m_filters_next;
+  std::string m_enhancementFilters;
+  int m_filterInputFormat = AV_PIX_FMT_NONE;
   AVFilterGraph* m_pFilterGraph = nullptr;
   AVFilterContext* m_pFilterIn = nullptr;
   AVFilterContext* m_pFilterOut = nullptr;;
   AVFrame* m_pFilterFrame = nullptr;;
   bool m_filterEof = false;
+  bool m_filterDraining = false;
   bool m_eof = false;
 
   std::unique_ptr<IDVDVideoPP> m_postProc;

@@ -26803,3 +26803,31 @@ msgstr ""
 msgctxt "#55400"
 msgid "Error loading video settings from preset file"
 msgstr ""
+
+msgctxt "#55401"
+msgid "FFmpeg video filters"
+msgstr ""
+
+msgctxt "#55402"
+msgid "Enable denoising (hqdn3d)"
+msgstr ""
+
+msgctxt "#55403"
+msgid "Denoising strength"
+msgstr ""
+
+msgctxt "#55404"
+msgid "Enable sharpening (unsharp)"
+msgstr ""
+
+msgctxt "#55405"
+msgid "Sharpening strength"
+msgstr ""
+
+msgctxt "#55406"
+msgid "Applies to compatible software-decoded video. When enabled, VideoPlayer uses software decoding. Changes take effect when playback is reopened."
+msgstr ""
+
+msgctxt "#55407"
+msgid "Adjust the filter strength. Changes take effect when playback is reopened."
+msgstr ""

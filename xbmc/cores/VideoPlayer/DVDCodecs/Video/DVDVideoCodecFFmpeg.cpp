@@ -28,9 +28,11 @@
 #include "utils/XTimeUtils.h"
 #include "utils/log.h"
 
+#include <algorithm>
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <string_view>
 
 extern "C" {
 #include <libavcodec/defs.h>
@@ -39,6 +41,7 @@ extern "C" {
 #include <libavfilter/buffersrc.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/hdr_dynamic_metadata.h>
+#include <libavutil/mathematics.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/video_enc_params.h>
@@ -365,6 +368,30 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
       m_processInfo.WantsDolbyVisionRpu();
   m_av1DoviRpus.clear();
 
+  m_filters.clear();
+  m_filterInputFormat = AV_PIX_FMT_NONE;
+  m_enhancementFilters.clear();
+  const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+  if (settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D) && avfilter_get_by_name("hqdn3d"))
+  {
+    const double strength =
+        std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), 1, 100) / 50.0;
+    m_enhancementFilters = StringUtils::Format(
+        "hqdn3d=luma_spatial={:.2f}:chroma_spatial={:.2f}:luma_tmp={:.2f}:chroma_tmp={:.2f}",
+        4.0 * strength, 3.0 * strength, 6.0 * strength, 4.5 * strength);
+  }
+  if (settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP) && avfilter_get_by_name("unsharp"))
+  {
+    const double amount =
+        std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), 1, 100) / 100.0;
+    if (!m_enhancementFilters.empty())
+      m_enhancementFilters += ',';
+    m_enhancementFilters += StringUtils::Format("unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={:.2f}:chroma_amount=0",
+                            amount);
+  }
+  if (!m_enhancementFilters.empty())
+    CLog::LogF(LOGDEBUG, "Using software decoding for video filters: {}", m_enhancementFilters);
+
   const AVCodec* pCodec = nullptr;
 
   m_iOrientation = hints.orientation;
@@ -382,7 +409,8 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
   // To get hwaccels we look for decoders registered for `av1` (unless sw decoding is enforced).
   // The decoder state check is needed to successfully fallback to sw decoding if
   // necessary (on retry).
-  if (hints.codec == AV_CODEC_ID_AV1 && m_decoderState != STATE_HW_FAILED &&
+  if (hints.codec == AV_CODEC_ID_AV1 && m_enhancementFilters.empty() &&
+      m_decoderState != STATE_HW_FAILED &&
       !(hints.codecOptions & CODEC_FORCE_SOFTWARE))
     pCodec = avcodec_find_decoder_by_name("av1");
 
@@ -415,7 +443,7 @@ bool CDVDVideoCodecFFmpeg::Open(CDVDStreamInfo &hints, CDVDCodecOptions &options
   // setup threading model
   if (!(hints.codecOptions & CODEC_FORCE_SOFTWARE))
   {
-    if (m_decoderState == STATE_NONE)
+    if (m_decoderState == STATE_NONE && m_enhancementFilters.empty())
     {
       m_decoderState = STATE_HW_SINGLE;
     }
@@ -530,7 +558,7 @@ void CDVDVideoCodecFFmpeg::SetFilters()
 
   unsigned int filters = 0;
 
-  if (mInt != VS_INTERLACEMETHOD_NONE && m_interlaced)
+  if (mInt != VS_INTERLACEMETHOD_NONE && m_processInfo.GetVideoInterlaced())
   {
     if (mInt == VS_INTERLACEMETHOD_DEINTERLACE)
       filters = FILTER_DEINTERLACE_ANY;
@@ -546,33 +574,37 @@ void CDVDVideoCodecFFmpeg::SetFilters()
 
   m_filters_next.clear();
 
+  if (filters & FILTER_DEINTERLACE_BWDIF)
+  {
+    m_filters_next = (filters & FILTER_DEINTERLACE_HALFED) ? "bwdif=0:-1" : "bwdif=1:-1";
+    if (filters & FILTER_DEINTERLACE_FLAGGED)
+      m_filters_next += ":1";
+  }
+
   if (filters & FILTER_ROTATE)
   {
+    std::string_view rotation;
     switch(m_iOrientation)
     {
       case 90:
-        m_filters_next += "transpose=1";
+        rotation = "transpose=1";
         break;
       case 180:
-        m_filters_next += "vflip,hflip";
+        rotation = "vflip,hflip";
         break;
       case 270:
-        m_filters_next += "transpose=2";
+        rotation = "transpose=2";
         break;
       default:
         break;
       }
-  }
 
-  if (filters & FILTER_DEINTERLACE_BWDIF)
-  {
-    if (filters & FILTER_DEINTERLACE_HALFED)
-      m_filters_next = "bwdif=0:-1";
-    else
-      m_filters_next = "bwdif=1:-1";
-
-    if (filters & FILTER_DEINTERLACE_FLAGGED)
-      m_filters_next += ":1";
+    if (!rotation.empty())
+    {
+      if (!m_filters_next.empty())
+        m_filters_next += ',';
+      m_filters_next += rotation;
+    }
   }
 }
 
@@ -801,7 +833,7 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
     }
     else if (m_pFilterGraph && !m_filterEof)
     {
-      int ret = FilterProcess(nullptr);
+      const auto ret = FilterProcess(nullptr, true);
       if (ret == VC_PICTURE)
       {
         if (!SetPictureParams(pVideoPicture))
@@ -811,6 +843,8 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
       }
       else
       {
+        if (ret != VC_BUFFER)
+          return ret;
         m_eof = true;
         CLog::Log(LOGDEBUG, "CDVDVideoCodecFFmpeg::GetPicture - eof filter");
         return VC_EOF;
@@ -920,7 +954,16 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
   {
     SetFilters();
 
-    bool need_scale = std::ranges::find(m_formats, m_pCodecContext->pix_fmt) == m_formats.end();
+    const bool need_scale =
+        std::ranges::find(m_formats, m_pDecodedFrame->format) == m_formats.end();
+    const bool enhance = !m_enhancementFilters.empty() && !need_scale;
+    const std::string baseFilters = m_filters_next;
+    if (enhance)
+    {
+      if (!m_filters_next.empty())
+        m_filters_next += ',';
+      m_filters_next += m_enhancementFilters;
+    }
 
     bool need_reopen = false;
     if (m_filters != m_filters_next)
@@ -929,11 +972,14 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
     if (!m_filters_next.empty() && m_filterEof)
       need_reopen = true;
 
+    if (m_filterInputFormat != m_pDecodedFrame->format)
+      need_reopen = true;
+
     if (m_pFilterIn)
     {
-      if (m_pFilterIn->outputs[0]->format != m_pCodecContext->pix_fmt ||
-          m_pFilterIn->outputs[0]->w != m_pCodecContext->width ||
-          m_pFilterIn->outputs[0]->h != m_pCodecContext->height)
+      if (m_pFilterIn->outputs[0]->format != m_pDecodedFrame->format ||
+          m_pFilterIn->outputs[0]->w != m_pDecodedFrame->width ||
+          m_pFilterIn->outputs[0]->h != m_pDecodedFrame->height)
         need_reopen = true;
     }
 
@@ -941,16 +987,26 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::GetPicture(VideoPicture* pVideoPi
     if (need_reopen || (need_scale && m_pFilterGraph == nullptr))
     {
       m_filters = m_filters_next;
+      m_filterInputFormat = m_pDecodedFrame->format;
 
-      if (FilterOpen(m_filters, need_scale) < 0)
+      if (FilterOpen(m_filters, need_scale, enhance) < 0)
+      {
         FilterClose();
+        if (enhance)
+        {
+          CLog::LogF(LOGWARNING, "Video filters unavailable for {}; using the base filter graph",
+                     av_get_pix_fmt_name(static_cast<AVPixelFormat>(m_pDecodedFrame->format)));
+          if (FilterOpen(baseFilters, need_scale) < 0)
+            FilterClose();
+        }
+      }
     }
 
     if (m_pFilterGraph && !m_filterEof)
     {
       CDVDVideoCodec::VCReturn ret = FilterProcess(m_pDecodedFrame);
       if (ret != VC_PICTURE)
-        return VC_NONE;
+        return ret == VC_BUFFER ? VC_NONE : ret;
     }
     else
     {
@@ -1011,7 +1067,8 @@ void CDVDVideoCodecFFmpeg::Reset()
 
   m_av1DoviRpus.clear();
 
-  m_filters = "";
+  m_filters.clear();
+  m_filterInputFormat = AV_PIX_FMT_NONE;
   FilterClose();
   m_dropCtrl.Reset(false);
 }
@@ -1388,7 +1445,7 @@ bool CDVDVideoCodecFFmpeg::GetPictureCommon(VideoPicture* pVideoPicture)
   return true;
 }
 
-int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
+int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale, bool preserveFormat)
 {
   int result;
 
@@ -1413,13 +1470,18 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
   const AVFilter* srcFilter = avfilter_get_by_name("buffer");
   const AVFilter* outFilter = avfilter_get_by_name("buffersink"); // should be last filter in the graph for now
 
+  if (preserveFormat)
+    avfilter_graph_set_auto_convert(m_pFilterGraph, AVFILTER_AUTO_CONVERT_NONE);
+
+  const AVRational sar = m_pDecodedFrame->sample_aspect_ratio;
   std::string args = StringUtils::Format(
-      "video_size={}x{}:pix_fmt={}:time_base={}/{}:pixel_aspect={}/{}", m_pCodecContext->width,
-      m_pCodecContext->height, m_pCodecContext->pix_fmt,
-      m_pCodecContext->time_base.num ? m_pCodecContext->time_base.num : 1,
-      m_pCodecContext->time_base.num ? m_pCodecContext->time_base.den : 1,
-      m_pCodecContext->sample_aspect_ratio.num != 0 ? m_pCodecContext->sample_aspect_ratio.num : 1,
-      m_pCodecContext->sample_aspect_ratio.num != 0 ? m_pCodecContext->sample_aspect_ratio.den : 1);
+      "video_size={}x{}:pix_fmt={}:time_base=1/{}:pixel_aspect={}/{}", m_pDecodedFrame->width,
+      m_pDecodedFrame->height, m_pDecodedFrame->format, AV_TIME_BASE,
+      sar.num > 0 && sar.den > 0 ? sar.num : 1, sar.num > 0 && sar.den > 0 ? sar.den : 1);
+#if LIBAVFILTER_VERSION_MAJOR >= 10
+  args += StringUtils::Format(":colorspace={}:range={}", static_cast<int>(m_pDecodedFrame->colorspace),
+                              static_cast<int>(m_pDecodedFrame->color_range));
+#endif
 
   if (!((m_pFilterOut = avfilter_graph_alloc_filter(m_pFilterGraph, outFilter, "out"))))
   {
@@ -1439,10 +1501,9 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
     return result;
   }
 
-  if ((result = avfilter_init_str(m_pFilterOut, nullptr) < 0))
+  if ((result = avfilter_init_str(m_pFilterOut, nullptr)) < 0)
   {
     CLog::Log(LOGERROR, "CDVDVideoCodecFFmpeg::FilterOpen - avfilter_init_str: out");
-    avfilter_free(m_pFilterOut);
     return result;
   }
 
@@ -1456,7 +1517,13 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
   if (!filters.empty())
   {
     AVFilterInOut* outputs = avfilter_inout_alloc();
-    AVFilterInOut* inputs  = avfilter_inout_alloc();
+    AVFilterInOut* inputs = avfilter_inout_alloc();
+    if (!outputs || !inputs)
+    {
+      avfilter_inout_free(&outputs);
+      avfilter_inout_free(&inputs);
+      return AVERROR(ENOMEM);
+    }
 
     outputs->name = av_strdup("in");
     outputs->filter_ctx = m_pFilterIn;
@@ -1468,7 +1535,7 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
     inputs->pad_idx = 0;
     inputs->next = nullptr;
 
-    result = avfilter_graph_parse_ptr(m_pFilterGraph, m_filters.c_str(), &inputs, &outputs, NULL);
+    result = avfilter_graph_parse_ptr(m_pFilterGraph, filters.c_str(), &inputs, &outputs, NULL);
     avfilter_inout_free(&outputs);
     avfilter_inout_free(&inputs);
 
@@ -1478,14 +1545,8 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
       return result;
     }
 
-    if (filters.compare(0,5,"bwdif") == 0)
-    {
-      m_processInfo.SetVideoDeintMethod(filters);
-    }
-    else
-    {
-      m_processInfo.SetVideoDeintMethod("none");
-    }
+    m_processInfo.SetVideoDeintMethod(
+        filters.starts_with("bwdif") ? filters.substr(0, filters.find(',')) : "none");
   }
   else
   {
@@ -1514,12 +1575,13 @@ int CDVDVideoCodecFFmpeg::FilterOpen(const std::string& filters, bool scale)
     }
   }
 
-  m_filterEof = false;
   return result;
 }
 
 void CDVDVideoCodecFFmpeg::FilterClose()
 {
+  m_filterEof = false;
+  m_filterDraining = false;
   if (m_pFilterGraph)
   {
     CLog::Log(LOGDEBUG, LOGVIDEO, "CDVDVideoCodecFFmpeg::FilterClose - Freeing filter graph");
@@ -1531,30 +1593,31 @@ void CDVDVideoCodecFFmpeg::FilterClose()
   }
 }
 
-CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::FilterProcess(AVFrame* frame)
+CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::FilterProcess(AVFrame* frame, bool drain)
 {
-  int result;
+  // Packet timestamps are in microseconds, but filters can change their output time base.
+  if (frame)
+    frame->pts = frame->best_effort_timestamp;
 
-  if (frame || (m_codecControlFlags & DVD_CODEC_CTRL_DRAIN))
+  if (frame || (drain && !m_filterDraining))
   {
-    result = av_buffersrc_add_frame(m_pFilterIn, frame);
+    const int result = av_buffersrc_add_frame(m_pFilterIn, frame);
     if (result < 0)
     {
       CLog::Log(LOGERROR, "CDVDVideoCodecFFmpeg::FilterProcess - av_buffersrc_add_frame");
       return VC_ERROR;
     }
+    m_filterDraining = drain;
   }
 
-  result = av_buffersink_get_frame(m_pFilterOut, m_pFilterFrame);
+  const int result = av_buffersink_get_frame(m_pFilterOut, m_pFilterFrame);
 
-  if (result  == AVERROR(EAGAIN))
+  if (result == AVERROR(EAGAIN))
     return VC_BUFFER;
   else if (result == AVERROR_EOF)
   {
-    result = av_buffersink_get_frame(m_pFilterOut, m_pFilterFrame);
     m_filterEof = true;
-    if (result < 0)
-      return VC_BUFFER;
+    return VC_BUFFER;
   }
   else if (result < 0)
   {
@@ -1564,6 +1627,13 @@ CDVDVideoCodec::VCReturn CDVDVideoCodecFFmpeg::FilterProcess(AVFrame* frame)
 
   av_frame_unref(m_pFrame);
   av_frame_move_ref(m_pFrame, m_pFilterFrame);
+  const AVRational timeBase = av_buffersink_get_time_base(m_pFilterOut);
+  m_pFrame->pts = av_rescale_q_rnd(
+      m_pFrame->pts, timeBase, AV_TIME_BASE_Q,
+      static_cast<AVRounding>(AV_ROUND_NEAR_INF | AV_ROUND_PASS_MINMAX));
+  m_pFrame->duration = av_rescale_q(m_pFrame->duration, timeBase, AV_TIME_BASE_Q);
+  m_pFrame->time_base = AV_TIME_BASE_Q;
+  m_pFrame->best_effort_timestamp = m_pFrame->pts;
 
   return VC_PICTURE;
 }

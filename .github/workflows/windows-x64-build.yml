@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 240
     defaults:
       run:
         shell: cmd
@@ -46,6 +46,7 @@ jobs:
         run: call download-msys2.bat
 
       - name: Configure, compile and package Kodi
+        timeout-minutes: 200
         shell: pwsh
         run: |
           cmd.exe /c 'call BuildSetup.bat clean noprompt nobinaryaddons sh' 2>&1 |
@@ -53,10 +54,22 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Verify build outputs
+        shell: pwsh
         run: |
-          if not exist "..\..\..\..\kodi-build.x64\Release\kodi.exe" exit /b 1
-          if not exist "..\..\..\..\kodi-build.x64\Release\libplacebo-371.dll" exit /b 1
-          dir /b "..\..\..\..\project\Win32BuildSetup\KodiSetup-*.exe" || exit /b 1
+          Set-Location $env:GITHUB_WORKSPACE
+          $release = 'kodi-build.x64/Release'
+          $package = 'project/Win32BuildSetup/BUILD_WIN32/application'
+          $dlls = Get-ChildItem DLLs/Release/*.dll, xbmc/libplacebo/Release/src/*.dll
+          foreach ($file in @('kodi.exe', 'libplacebo-371.dll') + @($dlls.Name)) {
+            foreach ($directory in @($release, $package)) {
+              if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) {
+                throw "Missing $file in $directory"
+              }
+            }
+          }
+          $installer = Get-ChildItem project/Win32BuildSetup/KodiSetup-*.exe
+          if (!$installer) { throw 'Kodi installer was not produced' }
+          Get-FileHash $installer.FullName -Algorithm SHA256
 
       - uses: actions/upload-artifact@v7
         with:

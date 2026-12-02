@@ -12,6 +12,8 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 240
+    env:
+      CCACHE_MAXSIZE: 1G
     defaults:
       run:
         shell: cmd
@@ -29,6 +31,44 @@ jobs:
           cmake --version || exit /b 1
           java -version || exit /b 1
           "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationVersion || exit /b 1
+
+      - name: Restore dependency archives
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: project/BuildDependencies/downloads
+          key: kodi-windows-x64-downloads-v1-${{ hashFiles('project/BuildDependencies/scripts/*.list', 'tools/depends/**/*-VERSION', 'tools/buildsteps/windows/download-*.bat') }}
+
+      - name: Set up compiler cache
+        id: ccache
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'kodi-ccache-tool.zip'
+          $toolDir = Join-Path $env:RUNNER_TEMP 'kodi-ccache-tool'
+          try {
+            Invoke-WebRequest -Uri 'https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip' -OutFile $archive -TimeoutSec 60
+            $expected = 'e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e'
+            if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+              throw 'ccache archive SHA-256 mismatch'
+            }
+            Expand-Archive $archive $toolDir
+            $exe = Get-ChildItem $toolDir -Recurse -Filter ccache.exe | Select-Object -First 1
+            if (!$exe) { throw 'ccache.exe was not found in the verified archive' }
+            & $exe.FullName --version
+            if ($LASTEXITCODE -ne 0) { throw 'ccache could not be started' }
+            $exe.DirectoryName >> $env:GITHUB_PATH
+            "CCACHE_DIR=$(Join-Path $env:RUNNER_TEMP kodi-ccache)" >> $env:GITHUB_ENV
+            'available=true' >> $env:GITHUB_OUTPUT
+          } catch {
+            Write-Warning "Compiler cache unavailable. Running a clean build. $_"
+          }
+
+      - name: Restore compiler cache
+        if: steps.ccache.outputs.available == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: kodi-windows-2022-x64-ccache-4.14.4-${{ github.sha }}
+          restore-keys: kodi-windows-2022-x64-ccache-4.14.4-
 
       - name: Install NSIS if needed
         shell: pwsh

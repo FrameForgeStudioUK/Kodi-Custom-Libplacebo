@@ -33,7 +33,8 @@ jobs:
           "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationVersion || exit /b 1
 
       - name: Restore dependency archives
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: dependency-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: project/BuildDependencies/downloads
           key: kodi-windows-x64-downloads-v1-${{ hashFiles('project/BuildDependencies/scripts/*.list', 'tools/depends/**/*-VERSION', 'tools/buildsteps/windows/download-*.bat') }}
@@ -63,8 +64,9 @@ jobs:
           }
 
       - name: Restore compiler cache
+        id: compiler-cache
         if: steps.ccache.outputs.available == 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.CCACHE_DIR }}
           key: kodi-windows-2022-x64-ccache-4.14.4-${{ github.sha }}
@@ -116,6 +118,20 @@ jobs:
           name: kodi-windows-x64-installer
           path: project/Win32BuildSetup/KodiSetup-*.exe
           if-no-files-found: error
+
+      - name: Save dependency archives
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: project/BuildDependencies/downloads
+          key: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+
+      - name: Save compiler cache
+        if: steps.ccache.outputs.available == 'true' && steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
 
       - name: Build and run Kodi tests
         run: call run-tests.bat

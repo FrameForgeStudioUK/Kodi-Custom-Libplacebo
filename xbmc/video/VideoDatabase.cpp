@@ -98,6 +98,7 @@
 #include <libplacebo/tone_mapping.h>
 #include <list>
 #include <map>
+#include <mutex>
 #include <media/MediaType.h>
 #include <memory>
 #include <ranges>
@@ -5755,6 +5756,7 @@ bool CVideoDatabase::RemoveLibplaceboExtraColumnsFromSettingsTable(int idFile)
   {
 	CLog::LogF(LOGERROR, "({}) failed", idFile);
   }
+  return false;
 }
 
 
@@ -5810,24 +5812,20 @@ bool CVideoDatabase::RemoveLibplaceboColumnsFromSettingsTable(int idFile)
   {
     CLog::LogF(LOGERROR, "({}) failed", idFile);
   }
+  return false;
 }
 
 void CVideoDatabase::InitLibplaceboColumns(int idFile, const CVideoSettings& settings)
 {
-  bool libplaceboSaveToDatabase = CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_VIDEOPLAYER_LIBPLACEBOSAVETODB);
-  static bool bInit = false;
-  static bool oldSave = false;
-  if(!bInit)
-  {
-	bInit = true;
-  }
-  else
-  {
-	if(oldSave == libplaceboSaveToDatabase) return;
-  }
+  if (idFile < 0 || !m_pDB || !m_pDS)
+    return;
 
-  oldSave = libplaceboSaveToDatabase;
-	
+  // Database connections can point to different profiles or newly created databases.
+  static std::mutex schemaMutex;
+  const std::scoped_lock lock(schemaMutex);
+  const bool libplaceboSaveToDatabase = CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(
+      CSettings::SETTING_VIDEOPLAYER_LIBPLACEBOSAVETODB);
+
   if(libplaceboSaveToDatabase)
   {
 	if(!RemoveLibplaceboExtraColumnsFromSettingsTable(idFile))
@@ -5837,7 +5835,6 @@ void CVideoDatabase::InitLibplaceboColumns(int idFile, const CVideoSettings& set
 	if(!AddLibplaceboColumnsToSettingsTable(idFile, settings))
 	{
 	  CLog::LogF(LOGERROR, "Failed to add libplacebo columns to settings table for file id {}", idFile);
-	  libplaceboSaveToDatabase = false;
 	}
   }
   else
@@ -5881,7 +5878,7 @@ bool CVideoDatabase::AddLibplaceboColumnsToSettingsTable(int idFile, const CVide
       int col = m_sqlite ? 1 : 0;
       
       //cl simplify?
-      static std::vector<std::string> list = LibplaceboColumnslist;
+      std::vector<std::string> list = LibplaceboColumnslist;
       for (int i = 0; i < numColumns; i++)
       {
         std::erase(list, a->records[i]->at(col).get_asString()); // remove what exists from the list 
@@ -6067,6 +6064,7 @@ bool CVideoDatabase::AddLibplaceboColumnsToSettingsTable(int idFile, const CVide
   {
     CLog::LogF(LOGERROR, "({}) failed", idFile);
   }
+  return false;
 }
 
 

@@ -46,7 +46,6 @@
 #include <dialogs/GUIDialogSlider.h>
 #include <dialogs/GUIDialogOK.h>
 
-#include <GUIPassword.cpp>
 #include <Interface/StreamInfo.h>
 #include <LockMode.h>
 #include <VideoRenderers/LibPlacebo/PlHelper.h>

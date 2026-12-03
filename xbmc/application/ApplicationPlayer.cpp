@@ -1115,6 +1115,16 @@ void CApplicationPlayer::SetVideoSettings(CVideoSettings& settings)
   }
 }
 
+void CApplicationPlayer::SetFFmpegVideoFilters(bool denoiseEnabled,
+                                               int denoiseStrength,
+                                               bool sharpenEnabled,
+                                               int sharpenStrength)
+{
+  const auto player = GetInternal();
+  if (player)
+    player->SetFFmpegVideoFilters(denoiseEnabled, denoiseStrength, sharpenEnabled, sharpenStrength);
+}
+
 CSeekHandler& CApplicationPlayer::GetSeekHandler()
 {
   return m_seekHandler;

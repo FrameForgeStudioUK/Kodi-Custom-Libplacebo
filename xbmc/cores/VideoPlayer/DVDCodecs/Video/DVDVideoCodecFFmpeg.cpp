@@ -1612,15 +1612,9 @@ CDVDVideoCodecFFmpeg::EnhancementSettings CDVDVideoCodecFFmpeg::ReadEnhancementS
 {
   static const bool hasDenoise = avfilter_get_by_name("hqdn3d") != nullptr;
   static const bool hasSharpen = avfilter_get_by_name("unsharp") != nullptr;
-  const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-  return {
-      hasDenoise && settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D)
-          ? std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), 1, 100)
-          : 0,
-      hasSharpen && settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP)
-          ? std::clamp(settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), 1, 100)
-          : 0,
-  };
+  const auto [denoise, sharpen] =
+      m_processInfo.GetVideoSettingsLocked().GetFFmpegVideoFilterStrengths();
+  return {hasDenoise ? denoise : 0, hasSharpen ? sharpen : 0};
 }
 
 void CDVDVideoCodecFFmpeg::CloseEnhancement()
@@ -1695,10 +1689,24 @@ void CDVDVideoCodecFFmpeg::ApplyEnhancement()
       m_pFrame->sample_aspect_ratio.num, m_pFrame->sample_aspect_ratio.den,
       m_pFrame->colorspace, m_pFrame->color_range};
 
-  // These filters output one frame immediately. Retire the graph at a frame boundary so
-  // denoising history is reset without flushing the upstream deinterlacer or decoder.
-  if (m_enhancementInput != input)
+  // The filters emit one frame immediately. Apply topology and format changes at
+  // the next frame; coalesce rapid strength changes without flushing the decoder.
+  bool rebuild = m_enhancementInput != input;
+  if (rebuild && m_enhancementInput)
   {
+    EnhancementInput previous = *m_enhancementInput;
+    const auto previousSettings = previous.settings;
+    previous.settings = settings;
+    const bool strengthOnly = previous == input &&
+                              (previousSettings.denoise != 0) == (settings.denoise != 0) &&
+                              (previousSettings.sharpen != 0) == (settings.sharpen != 0);
+    rebuild = !strengthOnly ||
+              std::chrono::steady_clock::now() >= m_nextEnhancementStrengthUpdate;
+  }
+  if (rebuild)
+  {
+    m_nextEnhancementStrengthUpdate =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
     CloseEnhancement();
     if (!OpenEnhancement(settings))
     {

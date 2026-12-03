@@ -6107,6 +6107,17 @@ bool CVideoDatabase::GetVideoSettings(int idFile, CVideoSettings &settings)
       settings.m_NoiseReduction = m_pDS->fv("NoiseReduction").get_asFloat();
       settings.m_PostProcess = m_pDS->fv("PostProcess").get_asBool();
       settings.m_Sharpness = m_pDS->fv("Sharpness").get_asFloat();
+      // A migrated row has no filter override; leave the supplied video defaults in place.
+      if (!m_pDS->fv("FFmpegDenoiseEnabled").get_isNull())
+        settings.m_FFmpegDenoiseEnabled = m_pDS->fv("FFmpegDenoiseEnabled").get_asBool();
+      if (!m_pDS->fv("FFmpegDenoiseStrength").get_isNull())
+        settings.m_FFmpegDenoiseStrength =
+            std::clamp(m_pDS->fv("FFmpegDenoiseStrength").get_asInt(), 1, 100);
+      if (!m_pDS->fv("FFmpegSharpenEnabled").get_isNull())
+        settings.m_FFmpegSharpenEnabled = m_pDS->fv("FFmpegSharpenEnabled").get_asBool();
+      if (!m_pDS->fv("FFmpegSharpenStrength").get_isNull())
+        settings.m_FFmpegSharpenStrength =
+            std::clamp(m_pDS->fv("FFmpegSharpenStrength").get_asInt(), 1, 100);
       settings.m_CustomZoomAmount = m_pDS->fv("ZoomAmount").get_asFloat();
       settings.m_CustomVerticalShift = m_pDS->fv("VerticalShift").get_asFloat();
       settings.m_Gamma = m_pDS->fv("Gamma").get_asFloat();
@@ -6349,7 +6360,9 @@ void CVideoDatabase::SetVideoSettings(int idFile, const CVideoSettings &settings
           "AudioStream=%i,SubtitleStream=%i,SubtitleDelay=%f,SubtitlesOn=%i,Brightness=%f,Contrast="
           "%f,Gamma=%f,"
           "VolumeAmplification=%f,AudioDelay=%f,Sharpness=%f,NoiseReduction=%f,NonLinStretch=%i,"
-          "PostProcess=%i,ScalingMethod=%i,Orientation=%i,CenterMixLevel=%i,",
+          "PostProcess=%i,ScalingMethod=%i,Orientation=%i,CenterMixLevel=%i,"
+          "FFmpegDenoiseEnabled=%i,FFmpegDenoiseStrength=%i,"
+          "FFmpegSharpenEnabled=%i,FFmpegSharpenStrength=%i,",
           settings.m_InterlaceMethod, settings.m_ViewMode,
           static_cast<double>(settings.m_CustomZoomAmount),
           static_cast<double>(settings.m_CustomPixelRatio),
@@ -6360,7 +6373,9 @@ void CVideoDatabase::SetVideoSettings(int idFile, const CVideoSettings &settings
           static_cast<double>(settings.m_VolumeAmplification),
           static_cast<double>(settings.m_AudioDelay), static_cast<double>(settings.m_Sharpness),
           static_cast<double>(settings.m_NoiseReduction), settings.m_CustomNonLinStretch,
-          settings.m_PostProcess, settings.m_ScalingMethod, settings.m_Orientation, settings.m_CenterMixLevel);
+          settings.m_PostProcess, settings.m_ScalingMethod, settings.m_Orientation,
+          settings.m_CenterMixLevel, settings.m_FFmpegDenoiseEnabled, settings.m_FFmpegDenoiseStrength,
+          settings.m_FFmpegSharpenEnabled, settings.m_FFmpegSharpenStrength);
       std::string strSQL2;
 
       strSQL2 = PrepareSQL("ResumeTime=%i,StereoMode=%i,StereoInvert=%i,VideoStream=%i,"
@@ -6578,10 +6593,12 @@ void CVideoDatabase::SetVideoSettings(int idFile, const CVideoSettings &settings
                 "AudioStream,SubtitleStream,SubtitleDelay,SubtitlesOn,Brightness,"
                 "Contrast,Gamma,VolumeAmplification,AudioDelay,"
                 "ResumeTime,"
-                "Sharpness,NoiseReduction,NonLinStretch,PostProcess,ScalingMethod,StereoMode,StereoInvert,VideoStream,TonemapMethod,TonemapParam,Orientation,CenterMixLevel) "
+                "Sharpness,NoiseReduction,NonLinStretch,PostProcess,ScalingMethod,StereoMode,StereoInvert,VideoStream,TonemapMethod,TonemapParam,Orientation,CenterMixLevel,"
+                "FFmpegDenoiseEnabled,FFmpegDenoiseStrength,FFmpegSharpenEnabled,FFmpegSharpenStrength) "
         "VALUES ";
       strSQL += PrepareSQL(
-          "(%i,%i,%i,%f,%f,%f,%i,%i,%f,%i,%f,%f,%f,%f,%f,%i,%f,%f,%i,%i,%i,%i,%i,%i,%i,%f,%i,%i)",
+          "(%i,%i,%i,%f,%f,%f,%i,%i,%f,%i,%f,%f,%f,%f,%f,%i,%f,%f,%i,%i,%i,%i,%i,%i,%i,%f,%i,%i,"
+          "%i,%i,%i,%i)",
         idFile, settings.m_InterlaceMethod, settings.m_ViewMode,
           static_cast<double>(settings.m_CustomZoomAmount),
           static_cast<double>(settings.m_CustomPixelRatio),
@@ -6595,7 +6612,9 @@ void CVideoDatabase::SetVideoSettings(int idFile, const CVideoSettings &settings
           settings.m_CustomNonLinStretch, settings.m_PostProcess, settings.m_ScalingMethod,
           settings.m_StereoMode, settings.m_StereoInvert, settings.m_VideoStream,
           settings.m_ToneMapMethod, static_cast<double>(settings.m_ToneMapParam),
-          settings.m_Orientation, settings.m_CenterMixLevel);
+          settings.m_Orientation, settings.m_CenterMixLevel, settings.m_FFmpegDenoiseEnabled,
+          settings.m_FFmpegDenoiseStrength, settings.m_FFmpegSharpenEnabled,
+          settings.m_FFmpegSharpenStrength);
       m_pDS->exec(strSQL);
       m_pDS->close();
       if (libplaceboSaveToDatabase)

@@ -1457,6 +1457,8 @@ void CVideoPlayer::Prepare()
   m_CurrentAudio.lastdts = DVD_NOPTS_VALUE;
   m_CurrentVideo.lastdts = DVD_NOPTS_VALUE;
 
+  // Do not carry a previous item's filters into the new decoder while its settings load.
+  SetFFmpegVideoFilters(false, 50, false, 50);
   IPlayerCallback *cb = &m_callback;
   CFileItem fileItem = m_item;
   m_outboundEvents->Submit([=]() {
@@ -6219,6 +6221,15 @@ void CVideoPlayer::SetVideoSettings(CVideoSettings& settings)
   m_VideoPlayerVideo->EnableSubtitle(settings.m_SubtitleOn);
   m_VideoPlayerVideo->SetSubtitleDelay(static_cast<int>(-settings.m_SubtitleDelay * DVD_TIME_BASE));
   SetRenderViewMode(settings.m_ViewMode, settings.m_CustomZoomAmount, settings.m_CustomPixelRatio, settings.m_CustomVerticalShift, settings.m_CustomNonLinStretch);
+}
+
+void CVideoPlayer::SetFFmpegVideoFilters(bool denoiseEnabled,
+                                         int denoiseStrength,
+                                         bool sharpenEnabled,
+                                         int sharpenStrength)
+{
+  m_processInfo->GetVideoSettingsLocked().SetFFmpegVideoFilters(
+      denoiseEnabled, denoiseStrength, sharpenEnabled, sharpenStrength);
 }
 
 void CVideoPlayer::FrameMove()

@@ -283,6 +283,12 @@ public:
   // video and audio settings
   virtual CVideoSettings GetVideoSettings() const { return CVideoSettings(); }
   virtual void SetVideoSettings(CVideoSettings& settings) {}
+  virtual void SetFFmpegVideoFilters(bool denoiseEnabled,
+                                     int denoiseStrength,
+                                     bool sharpenEnabled,
+                                     int sharpenStrength)
+  {
+  }
 
   /*!
    * \brief Check if any players are playing a game

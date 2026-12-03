@@ -12,6 +12,7 @@
 #include "libplacebo/gpu.h"
 #include "utils/Map.h"
 
+#include <array>
 #include <optional>
 #include <memory>
 #include <string_view>
@@ -362,6 +363,10 @@ public:
   float m_NoiseReduction;
   bool m_PostProcess;
   float m_Sharpness;
+  bool m_FFmpegDenoiseEnabled{false};
+  int m_FFmpegDenoiseStrength{50};
+  bool m_FFmpegSharpenEnabled{false};
+  int m_FFmpegSharpenStrength{50};
   float m_AudioDelay;
   int m_ResumeTime;
   int m_StereoMode;
@@ -591,6 +596,12 @@ public:
 
   void SetViewMode(int mode, float zoom, float par, float shift, bool stretch);
   void SetVolumeAmplification(float amp);
+  void SetFFmpegVideoFilters(bool denoiseEnabled,
+                             int denoiseStrength,
+                             bool sharpenEnabled,
+                             int sharpenStrength);
+  // Effective strengths in denoise, sharpen order; disabled filters return zero.
+  std::array<int, 2> GetFFmpegVideoFilterStrengths() const;
 
 protected:
   CVideoSettings &m_videoSettings;

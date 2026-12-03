@@ -413,6 +413,10 @@ public:
 
   CVideoSettings GetVideoSettings() const override;
   void SetVideoSettings(CVideoSettings& settings) override;
+  void SetFFmpegVideoFilters(bool denoiseEnabled,
+                             int denoiseStrength,
+                             bool sharpenEnabled,
+                             int sharpenStrength) override;
 
   void SetUpdateStreamDetails();
 

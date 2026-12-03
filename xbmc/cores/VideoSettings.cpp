@@ -14,6 +14,7 @@
 
 #include "VideoRenderers/LibPlacebo/PlHelper.h"
 #include "VideoRenderers/LibPlacebo/PlOptionsWrapper.h"
+#include <algorithm>
 #include <mutex>
 
 CVideoSettings::~CVideoSettings()
@@ -64,6 +65,10 @@ void CVideoSettings::copy(const CVideoSettings& other)
   m_Contrast = other.m_Contrast;
   m_Gamma = other.m_Gamma;
   m_Sharpness = other.m_Sharpness;
+  m_FFmpegDenoiseEnabled = other.m_FFmpegDenoiseEnabled;
+  m_FFmpegDenoiseStrength = other.m_FFmpegDenoiseStrength;
+  m_FFmpegSharpenEnabled = other.m_FFmpegSharpenEnabled;
+  m_FFmpegSharpenStrength = other.m_FFmpegSharpenStrength;
   m_NoiseReduction = other.m_NoiseReduction;
   m_PostProcess = other.m_PostProcess;
   m_VolumeAmplification = other.m_VolumeAmplification;
@@ -317,6 +322,11 @@ bool CVideoSettings::operator!=(const CVideoSettings& right) const
   if (m_Contrast != right.m_Contrast) return true;
   if (m_Gamma != right.m_Gamma) return true;
   if (m_Sharpness != right.m_Sharpness) return true;
+  if (m_FFmpegDenoiseEnabled != right.m_FFmpegDenoiseEnabled ||
+      m_FFmpegDenoiseStrength != right.m_FFmpegDenoiseStrength ||
+      m_FFmpegSharpenEnabled != right.m_FFmpegSharpenEnabled ||
+      m_FFmpegSharpenStrength != right.m_FFmpegSharpenStrength)
+    return true;
   if (m_NoiseReduction != right.m_NoiseReduction) return true;
   if (m_PostProcess != right.m_PostProcess) return true;
   if (m_VolumeAmplification != right.m_VolumeAmplification) return true;
@@ -571,4 +581,23 @@ void CVideoSettingsLocked::SetVolumeAmplification(float amp)
 {
   std::unique_lock lock(m_critSection);
   m_videoSettings.m_VolumeAmplification = amp;
+}
+
+void CVideoSettingsLocked::SetFFmpegVideoFilters(bool denoiseEnabled,
+                                                  int denoiseStrength,
+                                                  bool sharpenEnabled,
+                                                  int sharpenStrength)
+{
+  std::unique_lock lock(m_critSection);
+  m_videoSettings.m_FFmpegDenoiseEnabled = denoiseEnabled;
+  m_videoSettings.m_FFmpegDenoiseStrength = std::clamp(denoiseStrength, 1, 100);
+  m_videoSettings.m_FFmpegSharpenEnabled = sharpenEnabled;
+  m_videoSettings.m_FFmpegSharpenStrength = std::clamp(sharpenStrength, 1, 100);
+}
+
+std::array<int, 2> CVideoSettingsLocked::GetFFmpegVideoFilterStrengths() const
+{
+  std::unique_lock lock(m_critSection);
+  return {m_videoSettings.m_FFmpegDenoiseEnabled ? m_videoSettings.m_FFmpegDenoiseStrength : 0,
+          m_videoSettings.m_FFmpegSharpenEnabled ? m_videoSettings.m_FFmpegSharpenStrength : 0};
 }

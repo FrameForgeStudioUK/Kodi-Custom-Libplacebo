@@ -1500,9 +1500,18 @@ void CVideoDatabase::UpdateTables(int iVersion)
 
   if (iVersion < 150)
     KODI::DATABASE::MIGRATION::RepairVideoAssetTypesV150(*this, *m_pDS, *m_pDS2, iVersion);
+
+  if (iVersion < 151)
+  {
+    // Leave existing rows unset so they inherit the user's default filter settings.
+    m_pDS->exec("ALTER TABLE settings ADD FFmpegDenoiseEnabled bool");
+    m_pDS->exec("ALTER TABLE settings ADD FFmpegDenoiseStrength integer");
+    m_pDS->exec("ALTER TABLE settings ADD FFmpegSharpenEnabled bool");
+    m_pDS->exec("ALTER TABLE settings ADD FFmpegSharpenStrength integer");
+  }
 }
 
 int CVideoDatabase::GetSchemaVersion() const
 {
-  return 150;
+  return 151;
 }

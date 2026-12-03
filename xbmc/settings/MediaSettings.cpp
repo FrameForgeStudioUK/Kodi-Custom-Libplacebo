@@ -21,6 +21,7 @@
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "settings/dialogs/GUIDialogLibExportSettings.h"
 #include "settings/lib/Setting.h"
 #include "storage/MediaManager.h"
@@ -143,6 +144,25 @@ bool CMediaSettings::Load(const TiXmlNode *settings)
     m_defaultVideoSettings.m_ToneMapMethod = static_cast<ETONEMAPMETHOD>(toneMapMethod);
     if (!XMLUtils::GetFloat(pElement, "tonemapparam", m_defaultVideoSettings.m_ToneMapParam, 0.1f, 5.0f))  m_defaultVideoSettings.m_ToneMapParam = 1.0f;
   }
+
+  // Upgrading from the global-filter build: use the old settings until new defaults are saved.
+  const auto legacySettings = CServiceBroker::GetSettingsComponent()->GetSettings();
+  if (!pElement || !XMLUtils::GetBoolean(pElement, "ffmpegdenoiseenabled",
+                                        m_defaultVideoSettings.m_FFmpegDenoiseEnabled))
+    m_defaultVideoSettings.m_FFmpegDenoiseEnabled =
+        legacySettings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D);
+  if (!pElement || !XMLUtils::GetInt(pElement, "ffmpegdenoisestrength",
+                                    m_defaultVideoSettings.m_FFmpegDenoiseStrength, 1, 100))
+    m_defaultVideoSettings.m_FFmpegDenoiseStrength =
+        std::clamp(legacySettings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), 1, 100);
+  if (!pElement || !XMLUtils::GetBoolean(pElement, "ffmpegsharpenenabled",
+                                        m_defaultVideoSettings.m_FFmpegSharpenEnabled))
+    m_defaultVideoSettings.m_FFmpegSharpenEnabled =
+        legacySettings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP);
+  if (!pElement || !XMLUtils::GetInt(pElement, "ffmpegsharpenstrength",
+                                    m_defaultVideoSettings.m_FFmpegSharpenStrength, 1, 100))
+    m_defaultVideoSettings.m_FFmpegSharpenStrength =
+        std::clamp(legacySettings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), 1, 100);
 
   CPLHelper::LoadLibplaceboSettings(m_defaultVideoSettings, pElement);
   CPLHelper::UpdateLibPLaceboParamsFromVideoSettings(m_defaultVideoSettings);
@@ -282,6 +302,10 @@ bool CMediaSettings::Save(TiXmlNode *settings) const
   XMLUtils::SetFloat(pNode, "noisereduction", m_defaultVideoSettings.m_NoiseReduction);
   XMLUtils::SetBoolean(pNode, "postprocess", m_defaultVideoSettings.m_PostProcess);
   XMLUtils::SetFloat(pNode, "sharpness", m_defaultVideoSettings.m_Sharpness);
+  XMLUtils::SetBoolean(pNode, "ffmpegdenoiseenabled", m_defaultVideoSettings.m_FFmpegDenoiseEnabled);
+  XMLUtils::SetInt(pNode, "ffmpegdenoisestrength", m_defaultVideoSettings.m_FFmpegDenoiseStrength);
+  XMLUtils::SetBoolean(pNode, "ffmpegsharpenenabled", m_defaultVideoSettings.m_FFmpegSharpenEnabled);
+  XMLUtils::SetInt(pNode, "ffmpegsharpenstrength", m_defaultVideoSettings.m_FFmpegSharpenStrength);
   XMLUtils::SetInt(pNode, "viewmode", m_defaultVideoSettings.m_ViewMode);
   XMLUtils::SetFloat(pNode, "zoomamount", m_defaultVideoSettings.m_CustomZoomAmount);
   XMLUtils::SetFloat(pNode, "pixelratio", m_defaultVideoSettings.m_CustomPixelRatio);

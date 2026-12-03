@@ -375,6 +375,68 @@ TEST_F(TestVideoDatabase, UpdateStoresOrientationAndCenterMixLevel)
   EXPECT_EQ(3, stored.m_CenterMixLevel);
 }
 
+TEST_F(TestVideoDatabase, StoresFFmpegFiltersIndependentlyForLocalAndNetworkFiles)
+{
+  const CFileItem local("/videos/local.mkv", false);
+  const CFileItem network("smb://server/share/network.mkv", false);
+
+  CVideoSettings localSettings;
+  localSettings.m_FFmpegDenoiseEnabled = true;
+  localSettings.m_FFmpegDenoiseStrength = 16;
+  localSettings.m_FFmpegSharpenStrength = 72;
+  EXPECT_TRUE(localSettings != CVideoSettings{});
+  m_db.SetVideoSettings(local, localSettings);
+
+  CVideoSettings networkSettings = localSettings;
+  networkSettings.m_FFmpegDenoiseEnabled = false;
+  networkSettings.m_FFmpegDenoiseStrength = 33;
+  networkSettings.m_FFmpegSharpenEnabled = true;
+  networkSettings.m_FFmpegSharpenStrength = 89;
+  m_db.SetVideoSettings(network, networkSettings);
+
+  // Edit only the already saved local video, exercising the UPDATE path.
+  localSettings.m_FFmpegDenoiseStrength = 24;
+  m_db.SetVideoSettings(local, localSettings);
+
+  m_db.Close();
+  ASSERT_EQ(CDatabase::ConnectionState::STATE_CONNECTED, m_db.Connect(DB_NAME, m_settings, false));
+
+  CVideoSettings stored;
+  ASSERT_TRUE(m_db.GetVideoSettings(local, stored));
+  EXPECT_TRUE(stored.m_FFmpegDenoiseEnabled);
+  EXPECT_EQ(24, stored.m_FFmpegDenoiseStrength);
+  EXPECT_FALSE(stored.m_FFmpegSharpenEnabled);
+  EXPECT_EQ(72, stored.m_FFmpegSharpenStrength);
+
+  ASSERT_TRUE(m_db.GetVideoSettings(network, stored));
+  EXPECT_FALSE(stored.m_FFmpegDenoiseEnabled);
+  EXPECT_EQ(33, stored.m_FFmpegDenoiseStrength);
+  EXPECT_TRUE(stored.m_FFmpegSharpenEnabled);
+  EXPECT_EQ(89, stored.m_FFmpegSharpenStrength);
+}
+
+TEST_F(TestVideoDatabase, UnsetFFmpegFiltersInheritSuppliedVideoDefaults)
+{
+  const int id = m_db.AddFile("/videos/legacy.mkv");
+  ASSERT_GT(id, 0);
+  m_db.SetVideoSettings(id, CVideoSettings{});
+  ASSERT_TRUE(m_db.ExecuteQuery(m_db.PrepareSQL(
+      "UPDATE settings SET FFmpegDenoiseEnabled = NULL, FFmpegDenoiseStrength = NULL, "
+      "FFmpegSharpenEnabled = NULL, FFmpegSharpenStrength = NULL WHERE idFile = %i",
+      id)));
+
+  CVideoSettings defaults;
+  defaults.m_FFmpegDenoiseEnabled = true;
+  defaults.m_FFmpegDenoiseStrength = 29;
+  defaults.m_FFmpegSharpenEnabled = true;
+  defaults.m_FFmpegSharpenStrength = 83;
+  ASSERT_TRUE(m_db.GetVideoSettings(id, defaults));
+  EXPECT_TRUE(defaults.m_FFmpegDenoiseEnabled);
+  EXPECT_EQ(29, defaults.m_FFmpegDenoiseStrength);
+  EXPECT_TRUE(defaults.m_FFmpegSharpenEnabled);
+  EXPECT_EQ(83, defaults.m_FFmpegSharpenStrength);
+}
+
 // zip:// (native) and archive:// (vfs addon) special case
 
 TEST_F(TestVideoDatabase, AddPathReusesRowAcrossZipAndArchiveProtocols)

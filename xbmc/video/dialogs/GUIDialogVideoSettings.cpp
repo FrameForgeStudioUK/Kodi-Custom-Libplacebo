@@ -44,7 +44,6 @@
 #include <utils/XBMCtinyxml.h>
 #include <GUIUserMessages.h>
 #include <tinyxml.h>
-#include <dialogs/GUIDialogSlider.h>
 #include <dialogs/GUIDialogOK.h>
 
 #include <Interface/StreamInfo.h>
@@ -305,27 +304,29 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
   CGUIDialogSettingsManualBase::OnSettingChanged(setting);
 
   const std::string& settingId = setting->GetId();
-  if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3D ||
-      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP)
-  {
-    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-    m_ffmpegSettingsChanged |=
-        settings->SetBool(settingId, std::static_pointer_cast<const CSettingBool>(setting)->GetValue());
-    return;
-  }
-  if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH ||
-      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH)
-  {
-    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-    m_ffmpegSettingsChanged |=
-        settings->SetInt(settingId, std::static_pointer_cast<const CSettingInt>(setting)->GetValue());
-    return;
-  }
-
   auto& components = CServiceBroker::GetAppComponents();
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
 
   CVideoSettings vs = appPlayer->GetVideoSettings();
+  if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3D ||
+      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP ||
+      settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH ||
+      settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH)
+  {
+    if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3D)
+      vs.m_FFmpegDenoiseEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
+    else if (settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP)
+      vs.m_FFmpegSharpenEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
+    else if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH)
+      vs.m_FFmpegDenoiseStrength = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
+    else
+      vs.m_FFmpegSharpenStrength = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
+
+    appPlayer->SetFFmpegVideoFilters(vs.m_FFmpegDenoiseEnabled, vs.m_FFmpegDenoiseStrength,
+                                    vs.m_FFmpegSharpenEnabled, vs.m_FFmpegSharpenStrength);
+    return;
+  }
+
   pl_options m_placeboOptions = vs.m_placeboOptions->getPlOptions();
   if (settingId == SETTING_VIDEO_INTERLACEMETHOD)
   {
@@ -1869,12 +1870,6 @@ bool CGUIDialogVideoSettings::OnMessage(CGUIMessage& message)
   {
   case GUI_MSG_WINDOW_DEINIT:
   {
-    if (m_ffmpegSettingsChanged)
-    {
-      CServiceBroker::GetSettingsComponent()->GetSettings()->Save();
-      m_ffmpegSettingsChanged = false;
-    }
-
 	{
 	  auto& components = CServiceBroker::GetAppComponents();
 	  auto appPlayer = components.GetComponent<CApplicationPlayer>();
@@ -1961,20 +1956,22 @@ void CGUIDialogVideoSettings::InitializeSettings()
   AddButton(groupAdvancedBack, "video.page.main.advanced", 55411, SettingLevel::Basic);
   AddButton(groupShadersBack, "video.page.main.shaders", 55411, SettingLevel::Basic);
 
+  auto skin = CServiceBroker::GetGUI()->GetSkinInfo();
+  const bool usePopup = skin && skin->HasSkinFile("DialogSlider.xml");
+
   CreateGroup(groupVideoStream, category);
   CreateGroup(groupVideo, category);
   const auto groupFilters = AddGroup(category, 55401);
   if (groupFilters)
   {
-    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
     AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3D, 55402, SettingLevel::Basic,
-              settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D), false, true, 55406);
+              videoSettings.m_FFmpegDenoiseEnabled, false, true, 55406);
     AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH, 55403, SettingLevel::Basic,
-              settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH), "{:d}%", 1, 1, 100);
+              videoSettings.m_FFmpegDenoiseStrength, "{:d}%", 1, 1, 100, 55403, usePopup);
     AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARP, 55404, SettingLevel::Basic,
-              settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP), false, true, 55406);
+              videoSettings.m_FFmpegSharpenEnabled, false, true, 55406);
     AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH, 55405, SettingLevel::Basic,
-              settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH), "{:d}%", 1, 1, 100);
+              videoSettings.m_FFmpegSharpenStrength, "{:d}%", 1, 1, 100, 55405, usePopup);
   }
   CreateGroup(groupStereoscopic, category);
   CreateGroup(groupSaveAsDefault, category);
@@ -1999,9 +1996,6 @@ void CGUIDialogVideoSettings::InitializeSettings()
   CreateGroup(groupCone, hdrCategory);
   CreateGroup(groupMisc, advancedCategory);
   CreateGroup(groupLut, hdrCategory);
-
-  auto skin = CServiceBroker::GetGUI()->GetSkinInfo();
-  const bool usePopup = skin && skin->HasSkinFile("DialogSlider.xml");
 
   TranslatableIntegerSettingOptions entries;
 

@@ -187,6 +187,10 @@ public:
 
   CVideoSettings GetVideoSettings() const;
   void SetVideoSettings(CVideoSettings& settings);
+  void SetFFmpegVideoFilters(bool denoiseEnabled,
+                             int denoiseStrength,
+                             bool sharpenEnabled,
+                             int sharpenStrength);
 
   CSeekHandler& GetSeekHandler();
   const CSeekHandler& GetSeekHandler() const;

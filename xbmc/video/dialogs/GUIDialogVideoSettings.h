@@ -68,7 +68,6 @@ protected:
 private:
   void ShowPage(int page);
 
-  bool m_ffmpegSettingsChanged = false;
   int m_videoStream;
   bool m_viewModeChanged = false;
 };

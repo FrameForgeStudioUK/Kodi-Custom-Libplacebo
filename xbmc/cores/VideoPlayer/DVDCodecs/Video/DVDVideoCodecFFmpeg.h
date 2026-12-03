@@ -13,6 +13,7 @@
 #include "cores/VideoPlayer/DVDCodecs/DVDCodecs.h"
 #include "cores/VideoPlayer/DVDStreamInfo.h"
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -92,12 +93,13 @@ protected:
     bool operator==(const EnhancementInput&) const = default;
   };
 
-  static EnhancementSettings ReadEnhancementSettings();
+  EnhancementSettings ReadEnhancementSettings();
   void ApplyEnhancement();
   bool OpenEnhancement(const EnhancementSettings& settings);
   void CloseEnhancement();
 
   std::optional<EnhancementInput> m_enhancementInput;
+  std::chrono::steady_clock::time_point m_nextEnhancementStrengthUpdate{};
   AVFilterGraph* m_enhancementGraph = nullptr;
   AVFilterContext* m_enhancementSource = nullptr;
   AVFilterContext* m_enhancementSink = nullptr;

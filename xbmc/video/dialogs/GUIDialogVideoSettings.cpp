@@ -24,6 +24,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "libplacebo/options.h"
 #include "profiles/ProfileManager.h"
+#include "rendering/dx/DeviceResources.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSettings.h"
@@ -2392,7 +2393,10 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	AddToggle(groupDither, SETTING_LIB_PLACEBO_DITHER_ENABLED, 55260, SettingLevel::Basic, videoSettings.m_PlaceboDitherEnabled);
 	AddButton(groupDither, SETTING_LIB_PLACEBO_DITHER_LOAD_PRESET_DEFAULT, 55261, SettingLevel::Basic);
 	AddList(groupDither,   SETTING_LIB_PLACEBO_DITHER_METHOD, 55262, SettingLevel::Basic, videoSettings.m_PlaceboDitherMethod, CPLHelper::PlDitherMethodOptionFiller, 55262);
-	AddSlider(groupDither, SETTING_LIB_PLACEBO_DITHER_DEPTH, 55350, SettingLevel::Basic, videoSettings.m_PlaceboDitherDepth, -1, 0, 1, CRendererPL::getColorDepth(), 555350, usePopup); //cl min/max
+  const auto& backBuffer = DX::DeviceResources::Get()->GetBackBuffer();
+  const int outputDepth = backBuffer.GetFormat() == DXGI_FORMAT_R10G10B10A2_UNORM ? 10 : 8;
+  AddSlider(groupDither, SETTING_LIB_PLACEBO_DITHER_DEPTH, 55350, SettingLevel::Basic,
+            videoSettings.m_PlaceboDitherDepth, -1, 0, 1, outputDepth, 555350, usePopup);
 	AddSlider(groupDither, SETTING_LIB_PLACEBO_DITHER_LUT_SIZE, 55263, SettingLevel::Basic, videoSettings.m_PlaceboDitherLutSize, -1, 1, 1, 8, 55263, usePopup);
 	AddToggle(groupDither, SETTING_LIB_PLACEBO_DITHER_TEMPORAL, 55264, SettingLevel::Basic, videoSettings.m_PlaceboDitherTemporal);
 	AddList(groupDither,   SETTING_LIB_PLACEBO_DITHER_TRANSFER, 55265, SettingLevel::Basic, videoSettings.m_PlaceboDitherTransfer, CPLHelper::PlDitherTransferOptionFiller, 55265);

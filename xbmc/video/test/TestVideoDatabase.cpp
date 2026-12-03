@@ -21,6 +21,7 @@
 #include "interfaces/AnnouncementManager.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/MediaSourceSettings.h"
+#include "threads/CriticalSection.h"
 #include "utils/Artwork.h"
 #include "utils/StreamDetails.h"
 #include "utils/URIUtils.h"
@@ -34,6 +35,7 @@
 #include "video/VideoManagerTypes.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <set>
@@ -45,6 +47,18 @@
 namespace
 {
 constexpr const char* DB_NAME = "TestVideoDatabase";
+
+class CFilterSettingsDatabase : public CVideoDatabase
+{
+public:
+  void MigrateLegacyFilterStrengths()
+  {
+    UpdateTables(151);
+  }
+
+private:
+  using CDatabase::UpdateTables;
+};
 
 class TestVideoDatabase : public ::testing::Test
 {
@@ -136,7 +150,7 @@ protected:
   }
 
   DatabaseSettings m_settings;
-  CVideoDatabase m_db;
+  CFilterSettingsDatabase m_db;
   std::shared_ptr<ANNOUNCEMENT::CAnnouncementManager> m_previousAnnouncementManager;
 };
 } // namespace
@@ -383,15 +397,15 @@ TEST_F(TestVideoDatabase, StoresFFmpegFiltersIndependentlyForLocalAndNetworkFile
   CVideoSettings localSettings;
   localSettings.m_FFmpegDenoiseEnabled = true;
   localSettings.m_FFmpegDenoiseStrength = 16;
-  localSettings.m_FFmpegSharpenStrength = 72;
+  localSettings.m_FFmpegSharpenStrength = 0;
   EXPECT_TRUE(localSettings != CVideoSettings{});
   m_db.SetVideoSettings(local, localSettings);
 
   CVideoSettings networkSettings = localSettings;
   networkSettings.m_FFmpegDenoiseEnabled = false;
-  networkSettings.m_FFmpegDenoiseStrength = 33;
+  networkSettings.m_FFmpegDenoiseStrength = 30;
   networkSettings.m_FFmpegSharpenEnabled = true;
-  networkSettings.m_FFmpegSharpenStrength = 89;
+  networkSettings.m_FFmpegSharpenStrength = 17;
   m_db.SetVideoSettings(network, networkSettings);
 
   // Edit only the already saved local video, exercising the UPDATE path.
@@ -406,13 +420,13 @@ TEST_F(TestVideoDatabase, StoresFFmpegFiltersIndependentlyForLocalAndNetworkFile
   EXPECT_TRUE(stored.m_FFmpegDenoiseEnabled);
   EXPECT_EQ(24, stored.m_FFmpegDenoiseStrength);
   EXPECT_FALSE(stored.m_FFmpegSharpenEnabled);
-  EXPECT_EQ(72, stored.m_FFmpegSharpenStrength);
+  EXPECT_EQ(0, stored.m_FFmpegSharpenStrength);
 
   ASSERT_TRUE(m_db.GetVideoSettings(network, stored));
   EXPECT_FALSE(stored.m_FFmpegDenoiseEnabled);
-  EXPECT_EQ(33, stored.m_FFmpegDenoiseStrength);
+  EXPECT_EQ(30, stored.m_FFmpegDenoiseStrength);
   EXPECT_TRUE(stored.m_FFmpegSharpenEnabled);
-  EXPECT_EQ(89, stored.m_FFmpegSharpenStrength);
+  EXPECT_EQ(17, stored.m_FFmpegSharpenStrength);
 }
 
 TEST_F(TestVideoDatabase, UnsetFFmpegFiltersInheritSuppliedVideoDefaults)
@@ -429,12 +443,58 @@ TEST_F(TestVideoDatabase, UnsetFFmpegFiltersInheritSuppliedVideoDefaults)
   defaults.m_FFmpegDenoiseEnabled = true;
   defaults.m_FFmpegDenoiseStrength = 29;
   defaults.m_FFmpegSharpenEnabled = true;
-  defaults.m_FFmpegSharpenStrength = 83;
+  defaults.m_FFmpegSharpenStrength = 23;
   ASSERT_TRUE(m_db.GetVideoSettings(id, defaults));
   EXPECT_TRUE(defaults.m_FFmpegDenoiseEnabled);
   EXPECT_EQ(29, defaults.m_FFmpegDenoiseStrength);
   EXPECT_TRUE(defaults.m_FFmpegSharpenEnabled);
-  EXPECT_EQ(83, defaults.m_FFmpegSharpenStrength);
+  EXPECT_EQ(23, defaults.m_FFmpegSharpenStrength);
+}
+
+TEST_F(TestVideoDatabase, MigratesLegacyFFmpegFilterPercentages)
+{
+  const int saved = m_db.AddFile("/videos/old-filter-values.mkv");
+  const int inherited = m_db.AddFile("/videos/old-filter-defaults.mkv");
+  ASSERT_GT(saved, 0);
+  ASSERT_GT(inherited, 0);
+  m_db.SetVideoSettings(saved, CVideoSettings{});
+  m_db.SetVideoSettings(inherited, CVideoSettings{});
+  ASSERT_TRUE(m_db.ExecuteQuery(m_db.PrepareSQL(
+      "UPDATE settings SET FFmpegDenoiseEnabled = 1, FFmpegDenoiseStrength = 73, "
+      "FFmpegSharpenEnabled = 1, FFmpegSharpenStrength = 95 WHERE idFile = %i", saved)));
+  ASSERT_TRUE(m_db.ExecuteQuery(m_db.PrepareSQL(
+      "UPDATE settings SET FFmpegDenoiseStrength = NULL, FFmpegSharpenStrength = NULL "
+      "WHERE idFile = %i", inherited)));
+
+  m_db.MigrateLegacyFilterStrengths();
+
+  CVideoSettings settings;
+  ASSERT_TRUE(m_db.GetVideoSettings(saved, settings));
+  EXPECT_TRUE(settings.m_FFmpegDenoiseEnabled);
+  EXPECT_TRUE(settings.m_FFmpegSharpenEnabled);
+  EXPECT_EQ(15, settings.m_FFmpegDenoiseStrength);
+  EXPECT_EQ(10, settings.m_FFmpegSharpenStrength);
+
+  settings = CVideoSettings{};
+  ASSERT_TRUE(m_db.GetVideoSettings(inherited, settings));
+  EXPECT_EQ(10, settings.m_FFmpegDenoiseStrength);
+  EXPECT_EQ(15, settings.m_FFmpegSharpenStrength);
+}
+
+TEST(TestFFmpegVideoSettings, AppliesTogglesAndClampsStrengthsIndependently)
+{
+  CVideoSettings settings;
+  CCriticalSection lock;
+  CVideoSettingsLocked locked(settings, lock);
+
+  EXPECT_EQ((std::array<int, 2>{0, 0}), locked.GetFFmpegVideoFilterStrengths());
+  locked.SetFFmpegVideoFilters(true, 10, true, 15);
+  EXPECT_EQ((std::array<int, 2>{10, 15}), locked.GetFFmpegVideoFilterStrengths());
+  locked.SetFFmpegVideoFilters(true, -1, true, 31);
+  EXPECT_EQ((std::array<int, 2>{0, 30}), locked.GetFFmpegVideoFilterStrengths());
+  locked.SetFFmpegVideoFilters(true, 11, false, 24);
+  EXPECT_EQ((std::array<int, 2>{11, 0}), locked.GetFFmpegVideoFilterStrengths());
+  EXPECT_EQ(24, settings.m_FFmpegSharpenStrength);
 }
 
 // zip:// (native) and archive:// (vfs addon) special case

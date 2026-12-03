@@ -1594,36 +1594,36 @@
           <default>false</default>
           <control type="toggle" />
         </setting>
-        <setting id="videoplayer.hqdn3dstrength" type="integer" parent="videoplayer.hqdn3d" label="55403" help="55414">
+        <setting id="videoplayer.hqdn3damount" type="number" parent="videoplayer.hqdn3d" label="55403" help="55414">
           <level>2</level>
-          <default>50</default>
+          <default>1.0</default>
           <constraints>
-            <minimum>1</minimum>
-            <step>1</step>
-            <maximum>100</maximum>
+            <minimum>0.0</minimum>
+            <step>0.1</step>
+            <maximum>3.0</maximum>
           </constraints>
           <dependencies>
             <dependency type="enable" setting="videoplayer.hqdn3d" operator="is">true</dependency>
           </dependencies>
-          <control type="slider" format="percentage" range="1,100" />
+          <control type="slider" format="number" />
         </setting>
         <setting id="videoplayer.unsharp" type="boolean" label="55404" help="55413">
           <level>2</level>
           <default>false</default>
           <control type="toggle" />
         </setting>
-        <setting id="videoplayer.unsharpstrength" type="integer" parent="videoplayer.unsharp" label="55405" help="55414">
+        <setting id="videoplayer.unsharpamount" type="number" parent="videoplayer.unsharp" label="55405" help="55414">
           <level>2</level>
-          <default>50</default>
+          <default>1.5</default>
           <constraints>
-            <minimum>1</minimum>
-            <step>1</step>
-            <maximum>100</maximum>
+            <minimum>0.0</minimum>
+            <step>0.1</step>
+            <maximum>3.0</maximum>
           </constraints>
           <dependencies>
             <dependency type="enable" setting="videoplayer.unsharp" operator="is">true</dependency>
           </dependencies>
-          <control type="slider" format="percentage" range="1,100" />
+          <control type="slider" format="number" />
         </setting>
       </group>
     </category>

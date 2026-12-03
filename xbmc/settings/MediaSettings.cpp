@@ -34,6 +34,7 @@
 #include <MediaSource.h>
 #include <VideoRenderers/LibPlacebo/PlHelper.h>
 #include <climits>
+#include <cmath>
 #include <cores/GameSettings.h>
 #include <cores/VideoSettings.h>
 #include <interfaces/IAnnouncer.h>
@@ -64,9 +65,9 @@ CVideoSettings CMediaSettings::GetDefaultVideoSettingsForPlayback() const
   CVideoSettings defaults = m_defaultVideoSettings;
   const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
   defaults.m_FFmpegDenoiseEnabled = settings->GetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D);
-  defaults.m_FFmpegDenoiseStrength = settings->GetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH);
+  defaults.m_FFmpegDenoiseStrength = std::lround(settings->GetNumber(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH) * 10);
   defaults.m_FFmpegSharpenEnabled = settings->GetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP);
-  defaults.m_FFmpegSharpenStrength = settings->GetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH);
+  defaults.m_FFmpegSharpenStrength = std::lround(settings->GetNumber(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH) * 10);
   return defaults;
 }
 
@@ -78,11 +79,11 @@ void CMediaSettings::SetDefaultVideoSettings(const CVideoSettings& videoSettings
 
   const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
   settings->SetBool(CSettings::SETTING_VIDEOPLAYER_HQDN3D, videoSettings.m_FFmpegDenoiseEnabled);
-  settings->SetInt(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH,
-                   videoSettings.m_FFmpegDenoiseStrength);
+  settings->SetNumber(CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH,
+                      videoSettings.m_FFmpegDenoiseStrength / 10.0);
   settings->SetBool(CSettings::SETTING_VIDEOPLAYER_UNSHARP, videoSettings.m_FFmpegSharpenEnabled);
-  settings->SetInt(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH,
-                   videoSettings.m_FFmpegSharpenStrength);
+  settings->SetNumber(CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH,
+                      videoSettings.m_FFmpegSharpenStrength / 10.0);
 }
 
 bool CMediaSettings::LoadVideoSettings(const TiXmlNode* settings, CVideoSettings& vs)

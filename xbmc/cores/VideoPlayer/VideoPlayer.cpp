@@ -1458,7 +1458,7 @@ void CVideoPlayer::Prepare()
   m_CurrentVideo.lastdts = DVD_NOPTS_VALUE;
 
   // Do not carry a previous item's filters into the new decoder while its settings load.
-  SetFFmpegVideoFilters(false, 50, false, 50);
+  SetFFmpegVideoFilters(false, 10, false, 15);
   IPlayerCallback *cb = &m_callback;
   CFileItem fileItem = m_item;
   m_outboundEvents->Submit([=]() {

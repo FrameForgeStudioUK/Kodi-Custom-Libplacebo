@@ -324,9 +324,11 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
     else if (settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP)
       vs.m_FFmpegSharpenEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
     else if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH)
-      vs.m_FFmpegDenoiseStrength = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
+      vs.m_FFmpegDenoiseStrength =
+          std::lround(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue() * 10);
     else
-      vs.m_FFmpegSharpenStrength = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
+      vs.m_FFmpegSharpenStrength =
+          std::lround(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue() * 10);
 
     appPlayer->SetFFmpegVideoFilters(vs.m_FFmpegDenoiseEnabled, vs.m_FFmpegDenoiseStrength,
                                     vs.m_FFmpegSharpenEnabled, vs.m_FFmpegSharpenStrength);
@@ -1974,11 +1976,13 @@ void CGUIDialogVideoSettings::InitializeSettings()
     AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3D, 55402, SettingLevel::Basic,
               videoSettings.m_FFmpegDenoiseEnabled, false, true, 55406);
     AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH, 55403, SettingLevel::Basic,
-              videoSettings.m_FFmpegDenoiseStrength, "{:d}%", 1, 1, 100, 55403, usePopup);
+              videoSettings.m_FFmpegDenoiseStrength / 10.0f, "{:.1f}", 0.0f, 0.1f, 3.0f, 55403,
+              usePopup);
     AddToggle(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARP, 55404, SettingLevel::Basic,
               videoSettings.m_FFmpegSharpenEnabled, false, true, 55406);
     AddSlider(groupFilters, CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH, 55405, SettingLevel::Basic,
-              videoSettings.m_FFmpegSharpenStrength, "{:d}%", 1, 1, 100, 55405, usePopup);
+              videoSettings.m_FFmpegSharpenStrength / 10.0f, "{:.1f}", 0.0f, 0.1f, 3.0f, 55405,
+              usePopup);
   }
   CreateGroup(groupStereoscopic, category);
   CreateGroup(groupSaveAsDefault, category);

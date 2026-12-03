@@ -590,9 +590,9 @@ void CVideoSettingsLocked::SetFFmpegVideoFilters(bool denoiseEnabled,
 {
   std::unique_lock lock(m_critSection);
   m_videoSettings.m_FFmpegDenoiseEnabled = denoiseEnabled;
-  m_videoSettings.m_FFmpegDenoiseStrength = std::clamp(denoiseStrength, 1, 100);
+  m_videoSettings.m_FFmpegDenoiseStrength = std::clamp(denoiseStrength, 0, 30);
   m_videoSettings.m_FFmpegSharpenEnabled = sharpenEnabled;
-  m_videoSettings.m_FFmpegSharpenStrength = std::clamp(sharpenStrength, 1, 100);
+  m_videoSettings.m_FFmpegSharpenStrength = std::clamp(sharpenStrength, 0, 30);
 }
 
 std::array<int, 2> CVideoSettingsLocked::GetFFmpegVideoFilterStrengths() const

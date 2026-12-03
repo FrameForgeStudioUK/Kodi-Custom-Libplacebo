@@ -139,9 +139,9 @@ public:
   static constexpr auto SETTING_VIDEOPLAYER_USEVDPAUMPEG4 = "videoplayer.usevdpaumpeg4";
   static constexpr auto SETTING_VIDEOPLAYER_USEVDPAUVC1 = "videoplayer.usevdpauvc1";
   static constexpr auto SETTING_VIDEOPLAYER_UNSHARP = "videoplayer.unsharp";
-  static constexpr auto SETTING_VIDEOPLAYER_UNSHARPSTRENGTH = "videoplayer.unsharpstrength";
+  static constexpr auto SETTING_VIDEOPLAYER_UNSHARPSTRENGTH = "videoplayer.unsharpamount";
   static constexpr auto SETTING_VIDEOPLAYER_HQDN3D = "videoplayer.hqdn3d";
-  static constexpr auto SETTING_VIDEOPLAYER_HQDN3DSTRENGTH = "videoplayer.hqdn3dstrength";
+  static constexpr auto SETTING_VIDEOPLAYER_HQDN3DSTRENGTH = "videoplayer.hqdn3damount";
   static constexpr auto SETTING_VIDEOPLAYER_USEDXVA2 = "videoplayer.usedxva2";
   static constexpr auto SETTING_VIDEOPLAYER_DXVA2ADAPTER = "videoplayer.dxva2adapter";
   static constexpr auto SETTING_VIDEOPLAYER_NOOFDXVA2SURFACES = "videoplayer.noofdxva2surfaces";

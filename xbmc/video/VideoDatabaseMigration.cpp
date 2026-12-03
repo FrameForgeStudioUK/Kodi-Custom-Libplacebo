@@ -1509,9 +1509,16 @@ void CVideoDatabase::UpdateTables(int iVersion)
     m_pDS->exec("ALTER TABLE settings ADD FFmpegSharpenEnabled bool");
     m_pDS->exec("ALTER TABLE settings ADD FFmpegSharpenStrength integer");
   }
+
+  if (iVersion < 152)
+  {
+    // Convert legacy percentages to tenths and preserve NULL profile defaults.
+    m_pDS->exec("UPDATE settings SET FFmpegDenoiseStrength = ROUND(FFmpegDenoiseStrength / 5.0), "
+                "FFmpegSharpenStrength = ROUND(FFmpegSharpenStrength / 10.0)");
+  }
 }
 
 int CVideoDatabase::GetSchemaVersion() const
 {
-  return 151;
+  return 152;
 }

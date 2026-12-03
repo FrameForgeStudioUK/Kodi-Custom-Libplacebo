@@ -22,6 +22,8 @@
 #include "network/WakeOnAccess.h"
 #include "network/upnp/UPnPSettings.h"
 
+#include <charconv>
+#include <cmath>
 #include <mutex>
 #if defined(TARGET_DARWIN_TVOS)
 #include "platform/darwin/tvos/TVOSSettingsHandler.h"
@@ -213,6 +215,28 @@ bool CSettings::Load(const TiXmlElement* root, bool& updated)
 
   if (!CSettingsBase::LoadValuesFromXml(root, updated))
     return false;
+
+  const auto migrateFilterStrength = [&](const char* oldId, const char* newId, const char* toggle,
+                                         double divisor) {
+    const auto* old = CSettingsManager::LocateSetting(root, oldId);
+    if (!old || !old->GetText() || CSettingsManager::LocateSetting(root, newId))
+      return;
+
+    // A disabled filter with an untouched slider can adopt the new default.
+    const char* defaultAttribute = old->Attribute("default");
+    if (defaultAttribute && StringUtils::EqualsNoCase(defaultAttribute, "true") && !GetBool(toggle))
+      return;
+
+    const std::string_view value{old->GetText()};
+    int percent{};
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), percent);
+    if (error == std::errc{} && end == value.data() + value.size() && percent >= 1 && percent <= 100)
+      updated |= SetNumber(newId, std::round(percent / divisor) / 10.0);
+  };
+  migrateFilterStrength("videoplayer.hqdn3dstrength", SETTING_VIDEOPLAYER_HQDN3DSTRENGTH,
+                        SETTING_VIDEOPLAYER_HQDN3D, 5.0);
+  migrateFilterStrength("videoplayer.unsharpstrength", SETTING_VIDEOPLAYER_UNSHARPSTRENGTH,
+                        SETTING_VIDEOPLAYER_UNSHARP, 10.0);
 
   return Load(static_cast<const TiXmlNode*>(root));
 }

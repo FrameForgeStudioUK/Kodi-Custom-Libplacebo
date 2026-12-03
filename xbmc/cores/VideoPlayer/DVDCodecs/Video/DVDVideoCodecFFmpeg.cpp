@@ -1623,11 +1623,11 @@ namespace
 {
 std::array<std::pair<const char*, double>, 4> DenoiseOptions(int strength)
 {
-  const double scale = strength / 50.0;
+  const double scale = strength / 10.0;
   return {{{"luma_spatial", 4.0 * scale},
            {"chroma_spatial", 3.0 * scale},
            {"luma_tmp", 6.0 * scale},
-           {"chroma_tmp", 4.5 * scale}}};
+           {"chroma_tmp", 4.0 * scale}}};
 }
 } // namespace
 
@@ -1678,9 +1678,7 @@ bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
   }
   if (settings.sharpen)
   {
-    chain += StringUtils::Format(
-        ",unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={:.2f}:chroma_amount=0",
-        settings.sharpen / 100.0);
+    chain += StringUtils::Format(",unsharp=la={0:.1f}:ca={0:.1f}", settings.sharpen / 10.0);
   }
   chain += ",buffersink@sink";
 

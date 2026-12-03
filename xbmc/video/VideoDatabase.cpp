@@ -6113,12 +6113,12 @@ bool CVideoDatabase::GetVideoSettings(int idFile, CVideoSettings &settings)
         settings.m_FFmpegDenoiseEnabled = m_pDS->fv("FFmpegDenoiseEnabled").get_asBool();
       if (!m_pDS->fv("FFmpegDenoiseStrength").get_isNull())
         settings.m_FFmpegDenoiseStrength =
-            std::clamp(m_pDS->fv("FFmpegDenoiseStrength").get_asInt(), 1, 100);
+            std::clamp(m_pDS->fv("FFmpegDenoiseStrength").get_asInt(), 0, 30);
       if (!m_pDS->fv("FFmpegSharpenEnabled").get_isNull())
         settings.m_FFmpegSharpenEnabled = m_pDS->fv("FFmpegSharpenEnabled").get_asBool();
       if (!m_pDS->fv("FFmpegSharpenStrength").get_isNull())
         settings.m_FFmpegSharpenStrength =
-            std::clamp(m_pDS->fv("FFmpegSharpenStrength").get_asInt(), 1, 100);
+            std::clamp(m_pDS->fv("FFmpegSharpenStrength").get_asInt(), 0, 30);
       settings.m_CustomZoomAmount = m_pDS->fv("ZoomAmount").get_asFloat();
       settings.m_CustomVerticalShift = m_pDS->fv("VerticalShift").get_asFloat();
       settings.m_Gamma = m_pDS->fv("Gamma").get_asFloat();

@@ -364,9 +364,9 @@ public:
   bool m_PostProcess;
   float m_Sharpness;
   bool m_FFmpegDenoiseEnabled{false};
-  int m_FFmpegDenoiseStrength{50};
+  int m_FFmpegDenoiseStrength{10}; // Strength in tenths (0–30).
   bool m_FFmpegSharpenEnabled{false};
-  int m_FFmpegSharpenStrength{50};
+  int m_FFmpegSharpenStrength{15};
   float m_AudioDelay;
   int m_ResumeTime;
   int m_StereoMode;

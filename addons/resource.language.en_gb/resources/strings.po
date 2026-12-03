@@ -26847,3 +26847,15 @@ msgstr ""
 msgctxt "#55411"
 msgid "Back to Video settings"
 msgstr ""
+
+msgctxt "#55412"
+msgid "Default FFmpeg video filters"
+msgstr ""
+
+msgctxt "#55413"
+msgid "Enable this filter by default for videos that have no saved filter settings."
+msgstr ""
+
+msgctxt "#55414"
+msgid "Set the filter strength for videos that have no saved filter settings."
+msgstr ""

@@ -94,6 +94,7 @@ protected:
   };
 
   EnhancementSettings ReadEnhancementSettings();
+  bool UpdateDenoiseStrength(int strength);
   void ApplyEnhancement();
   bool OpenEnhancement(const EnhancementSettings& settings);
   void CloseEnhancement();

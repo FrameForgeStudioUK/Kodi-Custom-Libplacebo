@@ -8,9 +8,11 @@
 
 #include "GUIDialogVideoSettings.h"
 
+#include "FileItem.h"
 #include "GUIPassword.h"
 #include "ServiceBroker.h"
 #include "addons/Skin.h"
+#include "application/Application.h"
 #include "application/ApplicationPlayer.h"
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
 #include "cores\VideoPlayer\VideoRenderers\windows\RendererPL.h"
@@ -313,6 +315,10 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
       settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3DSTRENGTH ||
       settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARPSTRENGTH)
   {
+    if (!appPlayer->IsPlayingVideo() ||
+        g_application.CurrentFileItem().GetPath() != m_filterVideoPath)
+      return;
+
     if (settingId == CSettings::SETTING_VIDEOPLAYER_HQDN3D)
       vs.m_FFmpegDenoiseEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
     else if (settingId == CSettings::SETTING_VIDEOPLAYER_UNSHARP)
@@ -1721,7 +1727,7 @@ bool CGUIDialogVideoSettings::ResetToDefault(CVideoSettings& vs)
 	auto& components = CServiceBroker::GetAppComponents();
 	const auto appPlayer = components.GetComponent<CApplicationPlayer>();
 
-	vs = CMediaSettings::GetInstance().GetDefaultVideoSettings();
+	vs = CMediaSettings::GetInstance().GetDefaultVideoSettingsForPlayback();
 	vs.m_PlaceboSkinZoomHint = vs.m_PlaceboSkinZoom;
 	appPlayer->SetVideoSettings(vs);
 	CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_WINDOW_RESIZE);
@@ -1961,6 +1967,7 @@ void CGUIDialogVideoSettings::InitializeSettings()
 
   CreateGroup(groupVideoStream, category);
   CreateGroup(groupVideo, category);
+  m_filterVideoPath = g_application.CurrentFileItem().GetPath();
   const auto groupFilters = AddGroup(category, 55401);
   if (groupFilters)
   {

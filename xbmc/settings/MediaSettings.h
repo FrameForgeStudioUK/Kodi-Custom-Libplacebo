@@ -49,7 +49,8 @@ public:
 
   const CVideoSettings& GetDefaultVideoSettings() const { return m_defaultVideoSettings; }
   CVideoSettings& GetDefaultVideoSettings() { return m_defaultVideoSettings; }
-  void SetDefaultVideoSettings(const CVideoSettings&vs) { this->m_defaultVideoSettings = vs; this->m_defaultVideoSettings.m_PlaceboSkinZoomHint = 0; this->m_defaultVideoSettings.m_PlaceboShadersHooks = {};}
+  CVideoSettings GetDefaultVideoSettingsForPlayback() const;
+  void SetDefaultVideoSettings(const CVideoSettings& settings);
 
 
   const CGameSettings& GetDefaultGameSettings() const { return m_defaultGameSettings; }

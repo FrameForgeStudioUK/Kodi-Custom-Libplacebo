@@ -29,10 +29,12 @@
 #include "utils/log.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <memory>
 #include <mutex>
 #include <string_view>
+#include <utility>
 
 extern "C" {
 #include <libavcodec/defs.h>
@@ -1617,6 +1619,30 @@ CDVDVideoCodecFFmpeg::EnhancementSettings CDVDVideoCodecFFmpeg::ReadEnhancementS
   return {hasDenoise ? denoise : 0, hasSharpen ? sharpen : 0};
 }
 
+namespace
+{
+std::array<std::pair<const char*, double>, 4> DenoiseOptions(int strength)
+{
+  const double scale = strength / 50.0;
+  return {{{"luma_spatial", 4.0 * scale},
+           {"chroma_spatial", 3.0 * scale},
+           {"luma_tmp", 6.0 * scale},
+           {"chroma_tmp", 4.5 * scale}}};
+}
+} // namespace
+
+bool CDVDVideoCodecFFmpeg::UpdateDenoiseStrength(int strength)
+{
+  for (const auto& [name, value] : DenoiseOptions(strength))
+  {
+    const std::string arg = StringUtils::Format("{:.2f}", value);
+    if (avfilter_graph_send_command(m_enhancementGraph, "hqdn3d@denoise", name, arg.c_str(),
+                                    nullptr, 0, 0) < 0)
+      return false;
+  }
+  return true;
+}
+
 void CDVDVideoCodecFFmpeg::CloseEnhancement()
 {
   avfilter_graph_free(&m_enhancementGraph);
@@ -1643,10 +1669,12 @@ bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
 #endif
   if (settings.denoise)
   {
-    const double strength = settings.denoise / 50.0;
-    chain += StringUtils::Format(
-        ",hqdn3d=luma_spatial={:.2f}:chroma_spatial={:.2f}:luma_tmp={:.2f}:chroma_tmp={:.2f}",
-        4.0 * strength, 3.0 * strength, 6.0 * strength, 4.5 * strength);
+    const char* separator = ",hqdn3d@denoise=";
+    for (const auto& [name, value] : DenoiseOptions(settings.denoise))
+    {
+      chain += StringUtils::Format("{}{}={:.2f}", separator, name, value);
+      separator = ":";
+    }
   }
   if (settings.sharpen)
   {
@@ -1700,8 +1728,17 @@ void CDVDVideoCodecFFmpeg::ApplyEnhancement()
     const bool strengthOnly = previous == input &&
                               (previousSettings.denoise != 0) == (settings.denoise != 0) &&
                               (previousSettings.sharpen != 0) == (settings.sharpen != 0);
-    rebuild = !strengthOnly ||
-              std::chrono::steady_clock::now() >= m_nextEnhancementStrengthUpdate;
+    if (strengthOnly && m_enhancementGraph && previousSettings.sharpen == settings.sharpen &&
+        UpdateDenoiseStrength(settings.denoise))
+    {
+      m_enhancementInput->settings.denoise = settings.denoise;
+      rebuild = false;
+    }
+    else
+    {
+      rebuild = !strengthOnly ||
+                std::chrono::steady_clock::now() >= m_nextEnhancementStrengthUpdate;
+    }
   }
   if (rebuild)
   {

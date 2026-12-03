@@ -68,6 +68,7 @@ protected:
 private:
   void ShowPage(int page);
 
+  std::string m_filterVideoPath;
   int m_videoStream;
   bool m_viewModeChanged = false;
 };

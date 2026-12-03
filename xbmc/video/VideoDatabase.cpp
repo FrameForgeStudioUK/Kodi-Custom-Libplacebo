@@ -5740,8 +5740,9 @@ bool CVideoDatabase::RemoveLibplaceboExtraColumnsFromSettingsTable(int idFile)
 		  }
 		}
 
-		if(!bFound)
-		  list.push_back(str);
+        if (!bFound && str != "FFmpegDenoiseEnabled" && str != "FFmpegDenoiseStrength" &&
+            str != "FFmpegSharpenEnabled" && str != "FFmpegSharpenStrength")
+          list.push_back(str);
 	  }
 
 	  std::string strSQL2;

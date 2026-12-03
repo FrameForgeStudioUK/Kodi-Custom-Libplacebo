@@ -508,28 +508,20 @@ void CApplicationPlayerCallback::OnAVStarted(const CFileItem& file)
 
 void CApplicationPlayerCallback::RequestVideoSettings(const CFileItem& fileItem)
 {
+  const auto defaults = CMediaSettings::GetInstance().GetDefaultVideoSettingsForPlayback();
+  CVideoSettings vs = defaults;
   CVideoDatabase dbs;
   if (dbs.Open())
   {
     CLog::Log(LOGDEBUG, "Loading settings for {}", CURL::GetRedacted(fileItem.GetPath()));
 
-    // Newly migrated rows have no saved FFmpeg filters. Seed just those fields with
-    // today's defaults before loading an existing row; preserve its other settings.
-    const auto& defaults = CMediaSettings::GetInstance().GetDefaultVideoSettings();
-    CVideoSettings vs;
-    vs.m_FFmpegDenoiseEnabled = defaults.m_FFmpegDenoiseEnabled;
-    vs.m_FFmpegDenoiseStrength = defaults.m_FFmpegDenoiseStrength;
-    vs.m_FFmpegSharpenEnabled = defaults.m_FFmpegSharpenEnabled;
-    vs.m_FFmpegSharpenStrength = defaults.m_FFmpegSharpenStrength;
     if (!dbs.GetVideoSettings(fileItem, vs))
       vs = defaults;
-
-    auto& components = CServiceBroker::GetAppComponents();
-    const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-    appPlayer->SetVideoSettings(vs);
-
     dbs.Close();
   }
+
+  const auto appPlayer = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+  appPlayer->SetVideoSettings(vs);
 }
 
 void CApplicationPlayerCallback::StoreVideoSettings(const CFileItem& fileItem,
@@ -538,7 +530,7 @@ void CApplicationPlayerCallback::StoreVideoSettings(const CFileItem& fileItem,
   CVideoDatabase dbs;
   if (dbs.Open())
   {
-    if (vs != CMediaSettings::GetInstance().GetDefaultVideoSettings())
+    if (vs != CMediaSettings::GetInstance().GetDefaultVideoSettingsForPlayback())
     {
       dbs.SetVideoSettings(fileItem, vs);
     }

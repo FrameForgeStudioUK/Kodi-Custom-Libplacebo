@@ -15,6 +15,7 @@
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
 #include "cores\VideoPlayer\VideoRenderers\windows\RendererPL.h"
 #include "dialogs/GUIDialogFileBrowser.h"
+#include "dialogs/GUIDialogNumeric.h"
 #include "dialogs/GUIDialogYesNo.h"
 #include "filesystem/file.h"
 #include "guilib/GUIComponent.h"

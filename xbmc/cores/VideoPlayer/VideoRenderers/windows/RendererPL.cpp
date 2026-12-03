@@ -308,7 +308,8 @@ bool CRendererPL::Configure(const VideoPicture& picture, float fps, unsigned ori
   }
 
   // Init logs and other stuff
-  PL::PLInstance::Get()->Init();
+  if (!PL::PLInstance::Get()->Init())
+    return false;
 
   // Set up color space based on picture metadata
   m_colorSpace = pl_color_space{
@@ -766,10 +767,6 @@ void CRendererPL::ApplyTargetOptions(CVideoSettings& videoSettings, struct pl_fr
   //  mp_parse_raw_primaries(mp_null_log, opts->target_gamut, &target->color.hdr.prim);
   
   int dither_depth = videoSettings.m_PlaceboDitherDepth;
-  if (dither_depth == 0)
-  {
-    dither_depth = getColorDepth();
-  }
   if (dither_depth > 0) {
     struct pl_bit_encoding* tbits = &target->repr.bits;
     tbits->color_depth += dither_depth - tbits->sample_depth;
@@ -780,18 +777,6 @@ void CRendererPL::ApplyTargetOptions(CVideoSettings& videoSettings, struct pl_fr
 #define PL_ALIGN2(x, align) (((x) + (align) - 1) & ~((align) - 1))
 #define PL_ALIGN_MEM(size) PL_ALIGN2(size, alignof(max_align_t))
 #define PL_PRIV(pub) (const void *) ((uintptr_t) (pub) + PL_ALIGN_MEM(sizeof(*(pub))))
-
-struct d3d_format {
-  DXGI_FORMAT dxfmt;
-  int minor; // The D3D11 minor version number which supports this format
-  struct pl_fmt_t fmt;
-};
-
-static inline DXGI_FORMAT fmt_to_dxgi(const pl_fmt fmt)
-{
-  const struct d3d_format** fmtp = (const d3d_format * *)PL_PRIV(fmt);
-  return (*fmtp)->dxfmt;
-}
 
 //cl could change, not exposed in libplacebo
 #define SW_PFN(name) void *name
@@ -825,68 +810,6 @@ struct priv {
   struct d3d11_csp_mapping csp_map;
 };
 
-
-int CRendererPL::getColorDepth()
-{
-  pl_frame frame;
-  if(PL::PLInstance::Get()->GetGpu())
-  {
-    InitializeFrame(PL::PLInstance::Get()->GetSwapchain(), frame);
-    return(frame.repr.bits.color_depth);
-  }
-  else
-	return 8;
-}
-
-bool CRendererPL::InitializeFrame(pl_swapchain sw, pl_frame &frameOut)
-{
-  const struct priv* p = (const priv*) PL_PRIV(sw);
-
-  pl_gpu gpu = PL::PLInstance::Get()->GetGpu();
-
-  DXGI_SWAP_CHAIN_DESC desc;
-  HRESULT hr = DX::DeviceResources::Get()->GetSwapChain()->GetDesc(&desc);
-  DXGI_FORMAT fmt = desc.BufferDesc.Format;
-
-  pl_fmt outFormat = NULL;
-  for(int i = 0; i < gpu->num_formats; i++) 
-  {
-	DXGI_FORMAT target_fmt = fmt_to_dxgi(gpu->formats[i]);
-
-	if(fmt == target_fmt) 
-	{
-	  outFormat = gpu->formats[i];
-	  break;
-	}
-  }
-  if(!outFormat) {
-	CLog::LogF(LOGERROR,"CRendererPL::Could not find a suitable pl_fmt ({}) for wrapped resource ", fmt);
-	return false;
-  }
-
-  
-  int bits = 0;
-  for(int i = 0; i < outFormat->num_components; i++)
-	bits = std::max(bits,outFormat->component_depth[i]);
-
-  int num_comps = outFormat->num_components;
-  frameOut = {
-	.num_planes = 1,
-	.planes = {{
-		.texture = NULL,
-		.flipped = false,
-		.components = num_comps,
-		.component_mapping = {0,1,2,3},}},
-		.repr = {
-	      .sys = PL_COLOR_SYSTEM_RGB,
-	      .levels = PL_COLOR_LEVELS_FULL,
-	      .alpha = PL_ALPHA_UNKNOWN,
-	      .bits = {.sample_depth = bits,.color_depth = bits}},
-	    .color = p->csp_map.out_csp,
-	    //.crop = {0,0,fbo->params.w,fbo->params.h},
-  };
-  return true;
-}
 
 void CRendererPL::InitializeFrameInFieldsMix(CVideoSettings& vs, pl_frame* frameIn, CRendererPL::CRenderBufferImpl* buffer)
 {
@@ -1249,7 +1172,7 @@ void CRendererPL::RenderImpl(CD3DTexture& target, CRect& sourceRect, CPoint(&des
 void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoints)[4], uint32_t flags, double renderPts)
 {
   //m_bHdrOut = DX::Windowing()->IsHDROutput(); //cl manually toggling HDR will not update this value...
-  m_bHdrOut = DX::DeviceResources::Get()->IsHDROutput1();
+  m_bHdrOut = DX::DeviceResources::Get()->IsHDROutput();
   CRect dst = ApplyTransforms(CRect(destPoints [0], destPoints [2])); //uses m_renderOrientation
   pl_frame frameOut{};
   pl_frame frameIn{};
@@ -1471,9 +1394,42 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
 	//external_params = set_colorspace_hint(p, NULL); //cl not supported on D3D11, so false...
   }
 
-  pl_swapchain_colorspace_hint(PL::PLInstance::Get()->GetSwapchain(), &hint); //cl if hdr max_luma is set higher than 203 (PL_COLOR_SDR_WHITE), the libplacebo swapchain functions will pick an HDR colorspace as default instead of SDR
-  if(!CRendererPL::InitializeFrame(PL::PLInstance::Get()->GetSwapchain(), frameOut))
-	return;
+  const auto placebo = PL::PLInstance::Get();
+  const pl_gpu gpu = placebo->GetGpu();
+  const pl_swapchain swapchain = placebo->GetSwapchain();
+  if (!target.Get() || !gpu || !swapchain || !placebo->GetRenderer())
+    return;
+
+  // Kodi owns the SDR swapchain. Match the intermediate texture to its full-range BT.709 output.
+  frameOut.color = pl_color_space_srgb;
+  if (m_bHdrOut)
+  {
+    pl_swapchain_colorspace_hint(swapchain, &hint);
+    frameOut.color = static_cast<const struct priv*>(PL_PRIV(swapchain))->csp_map.out_csp;
+  }
+
+  const pl_d3d11_wrap_params targetParams{.tex = target.Get()};
+  pl_tex output = pl_d3d11_wrap(gpu, &targetParams);
+  if (!output || !output->params.renderable)
+  {
+    if (m_failedOutputFormat != target.GetFormat())
+      CLog::LogF(LOGERROR, "libplacebo could not wrap render target {}",
+                 DX::DXGIFormatToString(target.GetFormat()));
+    m_failedOutputFormat = target.GetFormat();
+    pl_tex_destroy(gpu, &output);
+    return;
+  }
+  m_failedOutputFormat = DXGI_FORMAT_UNKNOWN;
+
+  const pl_fmt format = output->params.format;
+  const int depth = format->component_depth[0];
+  frameOut.num_planes = 1;
+  frameOut.planes[0] = {.texture = output,
+                        .components = format->num_components,
+                        .component_mapping = {0, 1, 2, 3}};
+  frameOut.repr = {.sys = PL_COLOR_SYSTEM_RGB,
+                   .levels = PL_COLOR_LEVELS_FULL,
+                   .bits = {.sample_depth = depth, .color_depth = depth}};
 
   // Calculate target
 
@@ -1593,26 +1549,18 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
 	opt->params.plane_downscaler = nullptr;
   }
 
-  // Target texture
-  pl_d3d11_wrap_params d3dparams =
-  {
-  .tex = target.Get(),
-  .array_slice = 0,
-  .fmt = target.GetFormat(),
-  .w = (int) target.GetWidth(),
-  .h = (int) target.GetHeight()
-  };
-
-  frameOut.num_planes = 1;
-  frameOut.planes [0].texture = pl_d3d11_wrap(PL::PLInstance::Get()->GetGpu(), &d3dparams);
-  frameOut.planes [0].components = 4;
-  frameOut.planes [0].component_mapping [0] = PL_CHANNEL_R;
-  frameOut.planes [0].component_mapping [1] = PL_CHANNEL_G;
-  frameOut.planes [0].component_mapping [2] = PL_CHANNEL_B;
-  frameOut.planes [0].component_mapping [3] = PL_CHANNEL_A;
-
   // Geometry
   ApplyGeometry(videoSettings, sourceRect, dst, frameIn, frameOut);
+
+  if (m_outputFormat != target.GetFormat() || m_displayTransfer != frameOut.color.transfer ||
+      m_displayPrimaries != frameOut.color.primaries)
+  {
+    CLog::LogF(LOGDEBUG, "libplacebo target {} ({}), {}-bit RGB, {} / {}, {} output",
+               DX::DXGIFormatToString(target.GetFormat()), format->name, depth,
+               pl_color_primaries_name(frameOut.color.primaries),
+               pl_color_transfer_name(frameOut.color.transfer), m_bHdrOut ? "HDR" : "SDR");
+    m_outputFormat = target.GetFormat();
+  }
 
   // Data used for the video debug renderer
   m_displayTransfer = frameOut.color.transfer;
@@ -1719,7 +1667,7 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
 	RenderMix(buffer, renderPts, videoSettings, sourceRect, dst, frameOut, pDeviceContext);
   }
   pDeviceContext->Release();
-  pl_tex_destroy(PL::PLInstance::Get()->GetGpu(), &frameOut.planes [0].texture);
+  pl_tex_destroy(gpu, &output);
 
   sourceRect = dst; //cl Pass dst to next render stage...
   //pDeviceContext->Flush();

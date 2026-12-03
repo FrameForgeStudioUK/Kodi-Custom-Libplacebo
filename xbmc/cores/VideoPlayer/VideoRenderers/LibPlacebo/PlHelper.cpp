@@ -134,16 +134,22 @@ bool PL::PLInstance::Init()
   d3d_param.max_frame_latency = 0;
   m_plD3d11 = pl_d3d11_create(m_plLog, &d3d_param);
   if (!m_plD3d11)
-	return false;
-  
-  // Swapchain
-  if(!CreateSwapchain())
-	return false;
+  {
+    CLog::LogF(LOGERROR, "libplacebo D3D11 initialization failed");
+    pl_log_destroy(&m_plLog);
+    return false;
+  }
 
-  SetupSwapchainCallback(*DX::DeviceResources::Get());
-
-  //Renderer
   m_plRenderer = pl_renderer_create(m_plLog, m_plD3d11->gpu);
+  if (!m_plRenderer || !CreateSwapchain())
+  {
+    CLog::LogF(LOGERROR, "libplacebo renderer initialization failed");
+    pl_renderer_destroy(&m_plRenderer);
+    pl_d3d11_destroy(&m_plD3d11);
+    pl_log_destroy(&m_plLog);
+    return false;
+  }
+  SetupSwapchainCallback(*DX::DeviceResources::Get());
 
   // Cache
   std::string cacheDirectory = "special://temp/LibplaceboCache/";
@@ -269,33 +275,25 @@ void PL::PLInstance::DestroySwapchain(void)
 
 bool PL::PLInstance::CreateSwapchain(void)
 {
-  if(!m_plD3d11)
-	return false;
+  DestroySwapchain();
+  auto* swapchain = DX::DeviceResources::Get()->GetSwapChain();
+  if (!m_plD3d11 || !swapchain)
+    return false;
 
-  bool bIs8Bits = false;
-  DXGI_SWAP_CHAIN_DESC1 desc;
-  HRESULT hr = DX::DeviceResources::Get()->GetSwapChain()->GetDesc1(&desc);
+  DXGI_SWAP_CHAIN_DESC1 desc{};
+  const HRESULT hr = swapchain->GetDesc1(&desc);
+  if (FAILED(hr))
+  {
+    CLog::LogF(LOGERROR, "libplacebo could not query DXGI swapchain ({:#x})",
+               static_cast<unsigned>(hr));
+    return false;
+  }
 
-  if(SUCCEEDED(hr)) {
-	switch(desc.Format) {
-	case DXGI_FORMAT_R8G8B8A8_UNORM:
-	case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-	case DXGI_FORMAT_B8G8R8A8_UNORM:
-	case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
-	case DXGI_FORMAT_B8G8R8X8_UNORM:
-	case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
-	  bIs8Bits = true;
-	  break;
-	}}
-
-  pl_d3d11_swapchain_params swapchain_param {};
-  swapchain_param.swapchain = DX::DeviceResources::Get()->GetSwapChain();
-  swapchain_param.disable_10bit_sdr = bIs8Bits;
-  //everything else is not used
-  m_plSwapchain = pl_d3d11_create_swapchain(m_plD3d11, &swapchain_param);
-  if(!m_plSwapchain)
-	return false;
-  return true;
+  pl_d3d11_swapchain_params params{};
+  params.swapchain = swapchain;
+  params.disable_10bit_sdr = desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM;
+  m_plSwapchain = pl_d3d11_create_swapchain(m_plD3d11, &params);
+  return m_plSwapchain != nullptr;
 }
 
 void  PL::PLInstance::SetupSwapchainCallback(DX::DeviceResources& publisher)

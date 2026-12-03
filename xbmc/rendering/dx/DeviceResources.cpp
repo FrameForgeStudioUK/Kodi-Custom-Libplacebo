@@ -10,6 +10,7 @@
 
 #include "DirectXHelper.h"
 #include "RenderContext.h"
+#include "SwapChainFormat.h"
 #include "ServiceBroker.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
@@ -721,6 +722,9 @@ void DX::DeviceResources::ReleaseBackBuffer(bool bDeep)
 {
   CLog::LogF(LOGDEBUG, "release buffers.");
 
+  if (m_d3dContext)
+    m_d3dContext->OMSetRenderTargets(0, nullptr, nullptr);
+
   m_backBufferTex.Release();
   m_d3dDepthStencilView = nullptr;
   ReleaseDeferredContext(bDeep);
@@ -860,8 +864,26 @@ void DX::DeviceResources::DestroySwapChain()
   }
 
   m_swapChain = nullptr;
+  m_IsHDROutput = false;
   m_IsTransferPQ = false;
   CLog::LogF(LOGDEBUG, "exit");
+}
+
+static HRESULT SetSwapChainColorSpace(IDXGISwapChain1* swapChain, DXGI_COLOR_SPACE_TYPE space)
+{
+  ComPtr<IDXGISwapChain3> swapChain3;
+  HRESULT hr = swapChain->QueryInterface(IID_PPV_ARGS(&swapChain3));
+  if (FAILED(hr))
+    return hr;
+
+  UINT support = 0;
+  hr = swapChain3->CheckColorSpaceSupport(space, &support);
+  if (FAILED(hr))
+    return hr;
+  if (!(support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT))
+    return DXGI_ERROR_UNSUPPORTED;
+
+  return swapChain3->SetColorSpace1(space);
 }
 
 void DX::DeviceResources::ResizeBuffers()
@@ -907,6 +929,7 @@ void DX::DeviceResources::ResizeBuffers()
     {
 	  CLog::LogF(LOGDEBUG, "hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET");
 	  // If the device was removed for any reason, a new device and swap chain will need to be created.
+      m_bIsTearingDown = false;
       HandleDeviceLost(hr == DXGI_ERROR_DEVICE_REMOVED);
 
       // Everything is set up now. Do not continue execution of this method. HandleDeviceLost will reenter this method
@@ -943,9 +966,13 @@ void DX::DeviceResources::ResizeBuffers()
 	  CLog::LogF(LOGDEBUG, "ResizeBuffers return code: {}", hr);
     }
 	
-	m_bIsTearingDown = false;
-	NotifySwapchainListeners("CreateSwapChain");
-	CHECK_ERR();
+    m_bIsTearingDown = false;
+    if (FAILED(hr))
+    {
+      CLog::LogF(LOGERROR, "swapchain resize failed ({:#x})", static_cast<unsigned>(hr));
+      return;
+    }
+    NotifySwapchainListeners("CreateSwapChain");
   }
   else // Otherwise, create a new one using the same adapter as the existing Direct3D device.
   {
@@ -999,14 +1026,32 @@ void DX::DeviceResources::ResizeBuffers()
     scFSDesc.Windowed = windowed;
 
     ComPtr<IDXGISwapChain1> swapChain;
-    if (m_d3dFeatureLevel >= D3D_FEATURE_LEVEL_10_0 && !bHWStereoEnabled &&
-        (isHdrEnabled || use10bit))
+    if (DX::ShouldTry10BitSwapChain(m_d3dFeatureLevel, bHWStereoEnabled, isHdrEnabled, use10bit))
     {
-      swapChainDesc.Format = DXGI_FORMAT_R10G10B10A2_UNORM;
-      hr = CreateSwapChain(swapChainDesc, scFSDesc, &swapChain);
+      UINT support = 0;
+      hr = m_d3dDevice->CheckFormatSupport(DXGI_FORMAT_R10G10B10A2_UNORM, &support);
+      if (SUCCEEDED(hr) && DX::Supports10BitSwapChain(support))
+      {
+        swapChainDesc.Format = DXGI_FORMAT_R10G10B10A2_UNORM;
+        hr = CreateSwapChain(swapChainDesc, scFSDesc, &swapChain);
+        if (SUCCEEDED(hr))
+        {
+          hr = SetSwapChainColorSpace(swapChain.Get(), DX::SwapChainColorSpace(isHdrEnabled));
+        }
+      }
+      else if (SUCCEEDED(hr))
+        hr = DXGI_ERROR_UNSUPPORTED;
+
       if (FAILED(hr))
       {
-        CLog::LogF(LOGWARNING, "creating 10bit swapchain failed, fallback to 8bit.");
+        CLog::LogF(LOGWARNING, "10-bit swapchain setup failed ({:#x}, support {:#x}), using 8-bit",
+                   static_cast<unsigned>(hr), support);
+        if (swapChain)
+        {
+          swapChain->SetFullscreenState(FALSE, nullptr);
+          swapChain.Reset();
+          m_d3dContext->Flush();
+        }
         swapChainDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
       }
     }
@@ -1087,9 +1132,8 @@ void DX::DeviceResources::ResizeBuffers()
     }
 
 
-    if (m_IsHDROutput)
-      SetHdrColorSpace(DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
-	m_bIsTearingDown = false;
+    SetHdrColorSpace();
+    m_bIsTearingDown = false;
 
   }
 
@@ -1104,12 +1148,18 @@ void DX::DeviceResources::CreateWindowSizeDependentResources()
   StopWatchdog();
   DrainPresentationQueue();
 
-  ReleaseBackBuffer();
+  ReleaseBackBuffer(true);
 
   DestroySwapChain();
 
-  if (!m_dxgiFactory->IsCurrent()) // HDR toggling requires re-create factory
+  if (!m_dxgiFactory || !m_dxgiFactory->IsCurrent()) // HDR toggling requires re-create factory
     CreateFactory();
+  if (!m_dxgiFactory)
+  {
+    m_bIsTearingDown = false;
+    CLog::LogF(LOGERROR, "cannot recreate swapchain without a DXGI factory");
+    return;
+  }
 
   UpdateRenderTargetSize();
   ResizeBuffers();
@@ -1117,7 +1167,8 @@ void DX::DeviceResources::CreateWindowSizeDependentResources()
   CreateBackBuffer();
 
   m_bIsTearingDown = false;
-  NotifySwapchainListeners("CreateSwapChain");
+  if (m_swapChain)
+    NotifySwapchainListeners("CreateSwapChain");
 
   EPRESENTMODE presentMode = (EPRESENTMODE) CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_VIDEOPLAYER_PRESENTMODE);
   if(presentMode == VS_PRESENTMODE_MULTITHREADED)
@@ -1330,8 +1381,7 @@ void DX::DeviceResources::HandleDeviceLost(bool removed)
   if (m_deviceNotify != nullptr)
     m_deviceNotify->OnDXDeviceLost();
 
-  if (backbuferExists)
-    ReleaseBackBuffer(true);
+  ReleaseBackBuffer(true);
 
   DestroySwapChain();
 
@@ -1951,29 +2001,22 @@ void DX::DeviceResources::SetHdrMetaData(DXGI_HDR_METADATA_HDR10& hdr10) const
 
 void DX::DeviceResources::SetHdrColorSpace(const DXGI_COLOR_SPACE_TYPE colorSpace)
 {
-  ComPtr<IDXGISwapChain3> swapChain3;
-
   if (!m_swapChain)
     return;
 
-  if (SUCCEEDED(m_swapChain.As(&swapChain3)))
+  const HRESULT hr = SetSwapChainColorSpace(m_swapChain.Get(), colorSpace);
+  if (FAILED(hr))
   {
-    if (SUCCEEDED(swapChain3->SetColorSpace1(colorSpace)))
-    {
-      m_IsTransferPQ = (colorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
-
-      if (m_IsTransferPQ)
-        DX::Windowing()->CacheSystemSdrPeakLuminance();
-
-      CLog::LogF(LOGDEBUG, "DXGI SetColorSpace1 {} success",
-                 DX::DXGIColorSpaceTypeToString(colorSpace));
-    }
-    else
-    {
-      CLog::LogF(LOGERROR, "DXGI SetColorSpace1 {} failed",
-                 DX::DXGIColorSpaceTypeToString(colorSpace));
-    }
+    CLog::LogF(LOGWARNING, "DXGI colour space {} unavailable ({:#x})",
+               DX::DXGIColorSpaceTypeToString(colorSpace), static_cast<unsigned>(hr));
+    return;
   }
+
+  m_IsTransferPQ = (colorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+  if (m_IsTransferPQ)
+    DX::Windowing()->CacheSystemSdrPeakLuminance();
+
+  CLog::LogF(LOGDEBUG, "DXGI colour space set to {}", DX::DXGIColorSpaceTypeToString(colorSpace));
 }
 
 HDR_STATUS DX::DeviceResources::ToggleHDR()
@@ -2042,8 +2085,19 @@ void DX::DeviceResources::SetHdrColorSpace()
 void DX::DeviceResources::ApplyDisplaySettings()
 {
   CLog::LogF(LOGDEBUG, "Re-create swapchain due Display Settings changed");
+  HandleDeviceLost(true);
+}
 
-  HandleDeviceLost(true); // Recreting swapchain with menus open causes a crash when using multithreaded presentation
+void DX::DeviceResources::ApplySwapChainFormatSetting()
+{
+  const auto windowing = DX::Windowing();
+  const bool wasAlteringWindow = windowing->IsAlteringWindow();
+  windowing->SetAlteringWindow(true);
+  CLog::LogF(LOGDEBUG, "Recreating swapchain after 10-bit SDR setting changed");
+  CreateWindowSizeDependentResources();
+  windowing->SetAlteringWindow(wasAlteringWindow);
+  if (!wasAlteringWindow && m_swapChain)
+    windowing->NotifyAppFocusChange(true);
 }
 
 bool DX::DeviceResources::get_output_desc1_from_ctx(struct mp_dxgi_factory_ctx* ctx, DXGI_OUTPUT_DESC1* pDesc)
@@ -2063,8 +2117,13 @@ bool DX::DeviceResources::get_output_desc1_from_ctx(struct mp_dxgi_factory_ctx* 
     SAFE_RELEASE(ctx->last_matched_output);
     }
 
-    ComPtr<IDXGIFactory1> pCreateDXGIFactory1;
-    CreateDXGIFactory1(IID_PPV_ARGS(&ctx->factory));
+    const HRESULT hr = CreateDXGIFactory1(IID_PPV_ARGS(&ctx->factory));
+    if (FAILED(hr))
+    {
+      CLog::LogF(LOGDEBUG, "display description factory unavailable ({:#x})",
+                 static_cast<unsigned>(hr));
+      return false;
+    }
   }
 
   bool found = false;

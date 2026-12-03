@@ -340,6 +340,9 @@ void CRendererBase::Render(CD3DTexture& target, const CRect& sourceRect, const C
   }
 
   CheckVideoParameters();
+  if (!m_IntermediateTarget.Get() || !target.Get())
+    return;
+
   UpdateVideoFilters();
 
   CPoint dest[4];

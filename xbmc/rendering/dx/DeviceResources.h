@@ -126,6 +126,7 @@ namespace DX
 
     // Apply display settings changes
     void ApplyDisplaySettings();
+    void ApplySwapChainFormatSetting();
 
     // HDR display support
 	HDR_STATUS ToggleHDR();

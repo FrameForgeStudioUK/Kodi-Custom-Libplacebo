@@ -7,6 +7,7 @@ set(HEADERS DeviceResources.h
             DirectXHelper.h
             RenderContext.h
             RenderSystemDX.h
-            ScreenshotSurfaceWindows.h)
+            ScreenshotSurfaceWindows.h
+            SwapChainFormat.h)
 
 core_add_library(rendering_dx)

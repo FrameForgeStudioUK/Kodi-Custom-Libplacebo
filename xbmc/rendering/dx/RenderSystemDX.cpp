@@ -121,9 +121,9 @@ void CRenderSystemDX::OnResize()
 bool CRenderSystemDX::IsFormatSupport(DXGI_FORMAT format, unsigned int usage) const
 {
   ComPtr<ID3D11Device1> pD3DDev = m_deviceResources->GetD3DDevice();
-  UINT supported;
-  pD3DDev->CheckFormatSupport(format, &supported);
-  return (supported & usage) != 0;
+  UINT supported = 0;
+  return pD3DDev && SUCCEEDED(pD3DDev->CheckFormatSupport(format, &supported)) &&
+         (supported & usage) != 0;
 }
 
 bool CRenderSystemDX::DestroyRenderSystem()

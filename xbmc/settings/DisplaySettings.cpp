@@ -346,7 +346,7 @@ bool CDisplaySettings::OnSettingChanging(const std::shared_ptr<const CSetting>& 
   else if (settingId == CSettings::SETTING_VIDEOSCREEN_10BITSURFACES)
   {
 #ifdef TARGET_WINDOWS
-    DX::DeviceResources::Get()->ApplyDisplaySettings();
+    DX::DeviceResources::Get()->ApplySwapChainFormatSetting();
     return true;
 #endif
   }

@@ -171,8 +171,6 @@ public:
 
   static CRendererBase* Create(CVideoSettings& videoSettings);
   static void GetWeight(std::map<RenderMethod, int>& weights, const VideoPicture& picture);
-  static bool InitializeFrame(pl_swapchain sw, pl_frame& frameOut);
-  static int getColorDepth(void);
   std::unique_ptr<DXVA::CProcessorHD> m_processor;
   std::shared_ptr<DXVA::CEnumeratorHD> m_enumerator;
   DXVA::ProcessorConversion m_conversion;
@@ -219,8 +217,10 @@ private:
 
   //For debug info
   pl_color_system m_videoMatrix;
-  pl_color_transfer m_displayTransfer;
-  pl_color_primaries m_displayPrimaries;
+  pl_color_transfer m_displayTransfer{PL_COLOR_TRC_UNKNOWN};
+  pl_color_primaries m_displayPrimaries{PL_COLOR_PRIM_UNKNOWN};
+  DXGI_FORMAT m_outputFormat{DXGI_FORMAT_UNKNOWN};
+  DXGI_FORMAT m_failedOutputFormat{DXGI_FORMAT_UNKNOWN};
   int m_FrameMixerNumFrames = 0;
   int m_FrameMixerRenderErrors = 0;
   int m_FrameMixerQueueMore = 0;

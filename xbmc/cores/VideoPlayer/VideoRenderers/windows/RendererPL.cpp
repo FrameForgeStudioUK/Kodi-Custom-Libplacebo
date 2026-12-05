@@ -1919,8 +1919,10 @@ bool CRendererPL::Supports(ESCALINGMETHOD method) const
 
 void CRendererPL::GetRendererIOFormat(bool& isInputHDR, bool& isOutputHDR)
 {
-  isInputHDR = m_bHdrIn;
-  isOutputHDR = m_bHdrOut;
+  // The settings dialog can open before the first rendered frame or after an HDR toggle.
+  // Use the configured video transfer rather than the previous frame's cached flag.
+  isInputHDR = pl_color_transfer_is_hdr(m_colorSpace.transfer);
+  isOutputHDR = DX::DeviceResources::Get()->IsHDROutput();
 }
 
 

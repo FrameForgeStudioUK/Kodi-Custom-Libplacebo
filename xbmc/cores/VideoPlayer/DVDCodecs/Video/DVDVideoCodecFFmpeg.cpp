@@ -1149,18 +1149,48 @@ bool CDVDVideoCodecFFmpeg::GetPictureCommon(VideoPicture* pVideoPicture)
   }
 
   pVideoPicture->chroma_position = m_pCodecContext->chroma_sample_location;
-  pVideoPicture->color_primaries = m_pCodecContext->color_primaries == AVCOL_PRI_UNSPECIFIED ? m_hints.colorPrimaries : m_pCodecContext->color_primaries;
+  // Prefer per-frame colour metadata. It describes the decoded picture that will be
+  // uploaded to the renderer, and may differ from stream/decoder context values.
+  pVideoPicture->color_primaries =
+      m_pFrame->color_primaries != AVCOL_PRI_UNSPECIFIED ? m_pFrame->color_primaries :
+      m_pCodecContext->color_primaries != AVCOL_PRI_UNSPECIFIED ? m_pCodecContext->color_primaries :
+      m_hints.colorPrimaries;
   pVideoPicture->m_originalColorPrimaries = pVideoPicture->color_primaries;
-  pVideoPicture->color_transfer = m_pCodecContext->color_trc == AVCOL_TRC_UNSPECIFIED ? m_hints.colorTransferCharacteristic : m_pCodecContext->color_trc;
-  pVideoPicture->color_space = m_pCodecContext->colorspace == AVCOL_SPC_UNSPECIFIED ? m_hints.colorSpace : m_pCodecContext->colorspace;
+  pVideoPicture->color_transfer =
+      m_pFrame->color_trc != AVCOL_TRC_UNSPECIFIED ? m_pFrame->color_trc :
+      m_pCodecContext->color_trc != AVCOL_TRC_UNSPECIFIED ? m_pCodecContext->color_trc :
+      m_hints.colorTransferCharacteristic;
+  pVideoPicture->color_space =
+      m_pFrame->colorspace != AVCOL_SPC_UNSPECIFIED ? m_pFrame->colorspace :
+      m_pCodecContext->colorspace != AVCOL_SPC_UNSPECIFIED ? m_pCodecContext->colorspace :
+      m_hints.colorSpace;
   const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(pVideoPicture->pixelFormat);
   pVideoPicture->colorBits = desc ? desc->comp[0].depth : 8;
 
-  if (m_pCodecContext->color_range == AVCOL_RANGE_JPEG ||
-    m_pCodecContext->pix_fmt == AV_PIX_FMT_YUVJ420P)
-    pVideoPicture->color_range = 1;
-  else
-    pVideoPicture->color_range = m_hints.colorRange == AVCOL_RANGE_JPEG ? 1 : 0;
+  const bool fullRange =
+      m_pFrame->color_range == AVCOL_RANGE_JPEG ||
+      (m_pFrame->color_range == AVCOL_RANGE_UNSPECIFIED &&
+       (m_pCodecContext->color_range == AVCOL_RANGE_JPEG ||
+        (m_pCodecContext->color_range == AVCOL_RANGE_UNSPECIFIED &&
+         m_hints.colorRange == AVCOL_RANGE_JPEG))) ||
+      (m_pFrame->color_range == AVCOL_RANGE_UNSPECIFIED &&
+       m_pCodecContext->color_range == AVCOL_RANGE_UNSPECIFIED &&
+       m_hints.colorRange == AVCOL_RANGE_UNSPECIFIED &&
+       (m_pFrame->format == AV_PIX_FMT_YUVJ420P ||
+        m_pCodecContext->pix_fmt == AV_PIX_FMT_YUVJ420P));
+  pVideoPicture->color_range = fullRange ? 1 : 0;
+
+  // Untagged HD SDR H.264 Blu-rays normally use Rec.709 with TV-range YUV.
+  // Never override explicit metadata, or reinterpret HDR content.
+  const bool isHdr = pVideoPicture->color_transfer == AVCOL_TRC_SMPTE2084 ||
+                     pVideoPicture->color_transfer == AVCOL_TRC_ARIB_STD_B67 ||
+                     pVideoPicture->hasDoviMetadata || pVideoPicture->hasHDR10PlusMetadata;
+  const bool isHd = pVideoPicture->iDisplayWidth > 1024 ||
+                    pVideoPicture->iDisplayHeight >= 600;
+  if (!isHdr && isHd && pVideoPicture->color_space == AVCOL_SPC_UNSPECIFIED)
+    pVideoPicture->color_space = AVCOL_SPC_BT709;
+  if (!isHdr && isHd && pVideoPicture->color_transfer == AVCOL_TRC_UNSPECIFIED)
+    pVideoPicture->color_transfer = AVCOL_TRC_BT709;
 
   //! @todo: ffmpeg doesn't seem like they know how they want to handle this.
   // av_frame_get_qp_table is deprecated but there doesn't seem to be a valid

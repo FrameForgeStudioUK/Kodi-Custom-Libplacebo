@@ -257,6 +257,32 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
 	    pVideoContext1->VideoProcessorSetStreamColorSpace1(pProcessor, 0, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
   }
 
+  // Keep D3D11 HDR metadata consistent with the actual source/RTX HDR mode.
+  // Previously this processor always declared HDR10, even for SDR + RTX VSR,
+  // which can cause unwanted driver tone mapping and washed-out SDR colours.
+  Microsoft::WRL::ComPtr<ID3D11VideoContext2> pVideoContext2;
+  if(SUCCEEDED(m_pVideoContext.As(&pVideoContext2)))
+  {
+    if(IsStreamHdr() || bUseNvRtxHdr)
+    {
+      // Preserve existing metadata behaviour for HDR and RTX HDR.
+      DXGI_HDR_METADATA_HDR10 hdr10 = {};
+      hdr10.MaxMasteringLuminance = 1000;
+      pVideoContext2->VideoProcessorSetOutputHDRMetaData(
+          pProcessor, DXGI_HDR_METADATA_TYPE_HDR10, sizeof(hdr10), &hdr10);
+      pVideoContext2->VideoProcessorSetStreamHDRMetaData(
+          pProcessor, 0, DXGI_HDR_METADATA_TYPE_HDR10, sizeof(hdr10), &hdr10);
+    }
+    else
+    {
+      // Ordinary SDR must carry no HDR10 metadata.
+      pVideoContext2->VideoProcessorSetOutputHDRMetaData(
+          pProcessor, DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
+      pVideoContext2->VideoProcessorSetStreamHDRMetaData(
+          pProcessor, 0, DXGI_HDR_METADATA_TYPE_NONE, 0, nullptr);
+    }
+  }
+
   // Output
   // To trigger the RTX HDR engine, the output target color space MUST be configured as an HDR container. 
   if(bUseNvRtxHdr)
@@ -897,7 +923,7 @@ void CRendererPL::InitializeFrameInFields(pl_frame* frameIn, CRendererPL::CRende
 	    if(m_TempTargetDxgiFormat == DXGI_FORMAT_R16G16B16A16_FLOAT)
 		  frameIn->color.transfer = PL_COLOR_TRC_SCRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM, PL_COLOR_TRC_SCRGB
 		else if(m_TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM)
-		  frameIn->color.transfer = PL_COLOR_TRC_GAMMA24; //PL_COLOR_TRC_GAMMA22 ; //PL_COLOR_TRC_SRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
+          frameIn->color.transfer = PL_COLOR_TRC_GAMMA22; // Match the D3D11 SDR G22 output with RTX VSR disabled.
 		else
 		  frameIn->color.transfer = PL_COLOR_TRC_GAMMA24; //PL_COLOR_TRC_GAMMA22 ; //PL_COLOR_TRC_SRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
 
@@ -2648,62 +2674,8 @@ bool CRTXVideoProcessor::InitializePipeline(unsigned int width, unsigned int hei
   color.YCbCr = {0.0625f, 0.5f, 0.5f, 1.0f}; // black color
   m_pVideoContext->VideoProcessorSetOutputBackgroundColor(m_pVideoProcessor.Get(), TRUE, &color);
 
-  {
-	ComPtr<ID3D11VideoContext2> videoCtx2;
-	if(SUCCEEDED(m_pVideoContext.As(&videoCtx2)))
-	{
-#if 1
-	  DXGI_HDR_METADATA_HDR10 hdr10 {};
-	  hdr10.MaxMasteringLuminance = 1000;
-	  hdr10.MinMasteringLuminance = 0.000001;
-
-	  //hdr10.RedPrimary [0] = 0;   hdr10.RedPrimary [1] = 0;
-	  //hdr10.GreenPrimary [0] = 0; hdr10.GreenPrimary [1] = 0;
-	  //hdr10.BluePrimary [0] = 0;  hdr10.BluePrimary [1] = 0;
-	  //hdr10.WhitePoint [0] = 0;   hdr10.WhitePoint [1] = 0;
-	  //hdr10.MaxMasteringLuminance = 0;
-	  //hdr10.MinMasteringLuminance = 0;
-	  //hdr10.MaxContentLightLevel = 0;      // MaxCLL = 0
-	  //hdr10.MaxFrameAverageLightLevel = 0; // MaxFALL = 0
-
-	  videoCtx2->VideoProcessorSetOutputHDRMetaData(m_pVideoProcessor.Get(), DXGI_HDR_METADATA_TYPE_HDR10, sizeof(DXGI_HDR_METADATA_HDR10), &hdr10);
-	  videoCtx2->VideoProcessorSetStreamHDRMetaData(m_pVideoProcessor.Get(), 0, DXGI_HDR_METADATA_TYPE_HDR10, sizeof(DXGI_HDR_METADATA_HDR10), &hdr10);
-#endif
-#if 0
-	  videoCtx2->VideoProcessorSetStreamHDRMetaData(
-		m_pVideoProcessor.Get(),
-		0,
-		DXGI_HDR_METADATA_TYPE_NONE, // Tells the driver this is SDR/No HDR
-		0,                           // Size is 0
-		nullptr                      // No payload needed
-	  );
-#endif
-
-#if 0
-	  videoCtx2->VideoProcessorSetStreamHDRMetaData(
-		m_pVideoProcessor.Get(),
-		0,
-		DXGI_HDR_METADATA_TYPE_NONE, // Tells the driver this is SDR/No HDR
-		0,                           // Size is 0
-		nullptr                      // No payload needed
-	  );
-#endif
-
-#if 0
-	  videoCtx2->VideoProcessorSetOutputHDRMetaData(
-		m_pVideoProcessor.Get(),
-		DXGI_HDR_METADATA_TYPE_NONE, // Tells the driver this is SDR/No HDR
-		0,                           // Size is 0
-		nullptr                      // No payload needed
-	  );	 
-#endif
-	  CLog::LogF(LOGDEBUG, "video processor tone mapping disabled.");
-	}
-	else
-	{
-	  CLog::LogF(LOGDEBUG, "unable to retrieve ID3D11VideoContext2 to disable video processor tone mapping.");
-	}
-  }
+  // HDR metadata is configured per frame in ConfigureColorSpaces(), not at
+  // processor creation: SDR sources must never inherit HDR10 metadata.
 
   m_bInitialized = true;
   return true;

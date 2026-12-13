@@ -2,7 +2,7 @@ name: Windows x64 build
 
 on:
   push:
-    branches: [build-validation, feature-ffmpeg-filters, integrated-kodi-build]
+    branches: [build-validation, feature-ffmpeg-filters, integrated-kodi-build, fix/untagged-sdr-h264-colour]
   workflow_dispatch:
 
 permissions:

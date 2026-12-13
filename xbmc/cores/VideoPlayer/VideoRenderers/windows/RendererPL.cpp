@@ -268,9 +268,15 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
 	  pVideoContext1->VideoProcessorSetOutputColorSpace1(pProcessor, DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020); //DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;  DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
   else
   {
-	static DXGI_COLOR_SPACE_TYPE color = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;  //NOt making a difference in many cases, G10 G22...
-	pVideoContext1->VideoProcessorSetOutputColorSpace1(pProcessor, color);
-	}
+    // Match the output transfer to the intermediate texture that libplacebo reads.
+    // SDR 10-bit UNORM is gamma-encoded; the old G10 (linear) declaration did not
+    // match the gamma-encoded interpretation in InitializeFrameInFields.
+    const DXGI_COLOR_SPACE_TYPE outputColor =
+        TempTargetDxgiFormat == DXGI_FORMAT_R16G16B16A16_FLOAT
+            ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+            : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    pVideoContext1->VideoProcessorSetOutputColorSpace1(pProcessor, outputColor);
+  }
 
   return true;
 }
@@ -880,7 +886,7 @@ void CRendererPL::InitializeFrameInFields(pl_frame* frameIn, CRendererPL::CRende
 		  if(m_TempTargetDxgiFormat == DXGI_FORMAT_R16G16B16A16_FLOAT)
 			frameIn->color.transfer = PL_COLOR_TRC_LINEAR;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
 		  else if(m_TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM)
-			frameIn->color.transfer = PL_COLOR_TRC_GAMMA24; //PL_COLOR_TRC_GAMMA22 ; //PL_COLOR_TRC_SRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
+            frameIn->color.transfer = PL_COLOR_TRC_GAMMA22; // Match D3D11 RGB_FULL_G22_NONE_P709 for SDR VSR.
 		  else
 			frameIn->color.transfer = PL_COLOR_TRC_GAMMA24; //PL_COLOR_TRC_GAMMA22 ; //PL_COLOR_TRC_SRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
 		}

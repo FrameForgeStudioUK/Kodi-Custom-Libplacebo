@@ -914,7 +914,7 @@ void CRendererPL::InitializeFrameInFields(pl_frame* frameIn, CRendererPL::CRende
 		  else if(m_TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM)
             frameIn->color.transfer = PL_COLOR_TRC_GAMMA22; // Match D3D11 RGB_FULL_G22_NONE_P709 for SDR VSR.
 		  else
-			frameIn->color.transfer = PL_COLOR_TRC_GAMMA24; //PL_COLOR_TRC_GAMMA22 ; //PL_COLOR_TRC_SRGB;      //PL_COLOR_TRC_LINEAR for DXGI_FORMAT_R16G16B16A16_FLOAT, PL_COLOR_TRC_SRGB for DXGI_FORMAT_R10G10B10A2_UNORM
+			frameIn->color.transfer = PL_COLOR_TRC_GAMMA22; // Match the D3D11 SDR G22 output for the 8-bit VSR target.
 		}
 	  }
 	  else
@@ -2191,14 +2191,15 @@ void CRendererPL::RenderStart(CRenderBuffer* buffer, const CRect& sourceRect, co
 	}
 	m_bPreviousUseNvSuperResolution = m_bUseNvSuperResolution;
 
-	// Decide temp target format
-	if(false) // !m_RtxVideoProcessor.IsStreamHdr() && !m_bUseNvRtxHdr && m_bUseNvSuperResolution && m_bHdrOut)
+	// Keep SDR VSR in an SDR 8-bit output container; 10-bit output can
+	// introduce an unwanted colour conversion in the NVIDIA video processor.
+	if(!m_RtxVideoProcessor.IsStreamHdr() && !m_bUseNvRtxHdr &&
+	   m_bUseNvSuperResolution && !DX::DeviceResources::Get()->IsHDROutput1())
 	{
 	  m_TempTargetDxgiFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 	}
 	else
 	{
-	  //cl In this case the blit output is too bright, applying a gamma of 0.826 fixes 99.9%
 	  m_TempTargetDxgiFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
 	}
 

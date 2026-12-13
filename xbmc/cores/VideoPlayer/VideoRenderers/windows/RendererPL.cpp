@@ -1562,6 +1562,35 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
     m_outputFormat = target.GetFormat();
   }
 
+  // Diagnostic: report the actual colour interpretation reaching libplacebo,
+  // including the RTX branch and output transfer. Emit only when it changes.
+  // This intentionally makes no colour adjustment to the working renderer.
+  {
+    const std::string colourTrace = StringUtils::Format(
+        "input={} / {} / {}, range={}, {}-bit; output={} / {}, range={}, {}-bit; "
+        "RTX={} VSR={} RTX_HDR={} display_HDR={} DXGI={}",
+        pl_color_system_name(frameIn.repr.sys),
+        pl_color_primaries_name(frameIn.color.primaries),
+        pl_color_transfer_name(frameIn.color.transfer),
+        static_cast<int>(frameIn.repr.levels),
+        frameIn.repr.bits.color_depth,
+        pl_color_primaries_name(frameOut.color.primaries),
+        pl_color_transfer_name(frameOut.color.transfer),
+        static_cast<int>(frameOut.repr.levels),
+        frameOut.repr.bits.color_depth,
+        m_RtxVideoProcessor.IsRtxPipelineEnabled(),
+        m_bUseNvSuperResolution,
+        m_bUseNvRtxHdr,
+        m_bHdrOut,
+        DX::DXGIFormatToString(target.GetFormat()));
+    static std::string lastColourTrace;
+    if (colourTrace != lastColourTrace)
+    {
+      CLog::LogF(LOGINFO, "libplacebo colour path: {}", colourTrace);
+      lastColourTrace = colourTrace;
+    }
+  }
+
   // Data used for the video debug renderer
   m_displayTransfer = frameOut.color.transfer;
   m_displayPrimaries = frameOut.color.primaries;

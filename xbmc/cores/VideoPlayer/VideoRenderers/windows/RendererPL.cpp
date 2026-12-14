@@ -241,8 +241,24 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
 	return false;
   }
   
+  // HDR10 must enter the D3D11 processor as PQ/BT.2020. Previously all sources
+  // were declared SDR G22/BT.709, even though InitializeFrameInFields()
+  // subsequently interpreted the processor's 10-bit output as PQ. That
+  // mismatch can distort shadows and cause incorrect/double tone mapping.
+  // Keep the existing SDR path (including the 8-bit SDR VSR fix) unchanged.
+  const bool hdr10ToPq =
+      pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_2020 &&
+      pBuf->color_transfer == AVCOL_TRC_SMPTE2084 &&
+      TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM &&
+      !pBuf->full_range;
+
   // Input
-  if((pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_625) || (pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_525))
+  if (hdr10ToPq)
+  {
+    pVideoContext1->VideoProcessorSetStreamColorSpace1(
+        pProcessor, 0, DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020);
+  }
+  else if((pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_625) || (pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_525))
   {
 	if(pBuf->full_range)
 	  pVideoContext1->VideoProcessorSetStreamColorSpace1(pProcessor, 0, DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601);
@@ -285,7 +301,7 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
 
   // Output
   // To trigger the RTX HDR engine, the output target color space MUST be configured as an HDR container. 
-  if(bUseNvRtxHdr)
+  if(bUseNvRtxHdr || hdr10ToPq)
 	if(TempTargetDxgiFormat == DXGI_FORMAT_R16G16B16A16_FLOAT)
 	  pVideoContext1->VideoProcessorSetOutputColorSpace1(pProcessor, DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709); //DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;  DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
 	else if(TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM)

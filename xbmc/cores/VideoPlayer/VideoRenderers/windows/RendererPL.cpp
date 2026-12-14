@@ -261,8 +261,7 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
         pBuf->color_transfer == AVCOL_TRC_ARIB_STD_B67
             ? (pBuf->full_range ? DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020
                                 : DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020)
-            : (pBuf->full_range ? DXGI_COLOR_SPACE_YCBCR_FULL_G2084_LEFT_P2020
-                                : DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020);
+            : DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020;
     pVideoContext1->VideoProcessorSetStreamColorSpace1(pProcessor, 0, hdrInput);
   }
   else if((pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_625) || (pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_525))

@@ -2881,9 +2881,10 @@ void CRTXVideoProcessor::EvaluateRtxCapability(const VideoPicture& picture)
   
   m_bStreamIsHDR = (picture.color_primaries == AVCOL_PRI_BT2020) && (picture.color_transfer == AVCOL_TRC_SMPTE2084 || picture.color_transfer == AVCOL_TRC_ARIB_STD_B67);
   
-  // Enable VSR on sub-4K SDR, HDR10 and HLG sources.
-  m_isVsrViable = DX::DeviceResources::Get()->IsSuperResolutionSupported() &&
-                  (picture.iWidth < 3840) && (picture.iHeight < 2160);
+  // Request VSR for all video resolutions, including native 4K SDR, HDR10 and HLG.
+  // The per-video setting defaults to enabled; keep the NVIDIA capability check.
+  // Driver processing at native resolution is not guaranteed by this request.
+  m_isVsrViable = DX::DeviceResources::Get()->IsSuperResolutionSupported();
   m_isRtxHdrViable = DX::DeviceResources::Get()->IsRtxVideoHdrSupported() && !m_bStreamIsHDR;
   m_isRtxPipelineViable = (m_isVsrViable || m_isRtxHdrViable);
 }

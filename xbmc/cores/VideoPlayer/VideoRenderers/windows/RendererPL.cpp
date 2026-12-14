@@ -246,17 +246,24 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
   // subsequently interpreted the processor's 10-bit output as PQ. That
   // mismatch can distort shadows and cause incorrect/double tone mapping.
   // Keep the existing SDR path (including the 8-bit SDR VSR fix) unchanged.
-  const bool hdr10ToPq =
+  const bool nativeHdrToPq =
       pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_2020 &&
-      pBuf->color_transfer == AVCOL_TRC_SMPTE2084 &&
-      TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM &&
-      !pBuf->full_range;
+      (pBuf->color_transfer == AVCOL_TRC_SMPTE2084 ||
+       pBuf->color_transfer == AVCOL_TRC_ARIB_STD_B67) &&
+      TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM;
 
   // Input
-  if (hdr10ToPq)
+  if (nativeHdrToPq)
   {
-    pVideoContext1->VideoProcessorSetStreamColorSpace1(
-        pProcessor, 0, DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020);
+    // VSR is an upscaler, not a HDR-to-SDR conversion.
+    // D3D11 retains HDR10 PQ or converts HLG to PQ for the intermediate.
+    const DXGI_COLOR_SPACE_TYPE hdrInput =
+        pBuf->color_transfer == AVCOL_TRC_ARIB_STD_B67
+            ? (pBuf->full_range ? DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020
+                                : DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020)
+            : (pBuf->full_range ? DXGI_COLOR_SPACE_YCBCR_FULL_G2084_LEFT_P2020
+                                : DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020);
+    pVideoContext1->VideoProcessorSetStreamColorSpace1(pProcessor, 0, hdrInput);
   }
   else if((pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_625) || (pBuf->m_ColorSpace.primaries == PL_COLOR_PRIM_BT_601_525))
   {
@@ -301,7 +308,7 @@ bool CRTXVideoProcessor::ConfigureColorSpaces(CRenderBuffer* pBuffer, ID3D11Vide
 
   // Output
   // To trigger the RTX HDR engine, the output target color space MUST be configured as an HDR container. 
-  if(bUseNvRtxHdr || hdr10ToPq)
+  if(bUseNvRtxHdr || nativeHdrToPq)
 	if(TempTargetDxgiFormat == DXGI_FORMAT_R16G16B16A16_FLOAT)
 	  pVideoContext1->VideoProcessorSetOutputColorSpace1(pProcessor, DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709); //DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;  DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
 	else if(TempTargetDxgiFormat == DXGI_FORMAT_R10G10B10A2_UNORM)
@@ -2150,10 +2157,9 @@ void CRendererPL::RenderStart(CRenderBuffer* buffer, const CRect& sourceRect, co
   bool bUseNvRtxHdr;
   bool bUseNvSuperResolution;
   CheckNvRtxStatus(bUseNvRtxHdr, bUseNvSuperResolution);
-  // Native HDR (PQ and HLG) should not pass through the SDR-oriented RTX
-  // processor: a forced RTX pipeline can otherwise discard the HDR transfer
-  // and mastering metadata before libplacebo performs display tone mapping.
-  bool bShouldEnable = !m_RtxVideoProcessor.IsStreamHdr() &&
+  // Allow VSR for HDR10/HLG without enabling RTX Video HDR.
+  // Libplacebo remains responsible for the final display tone mapping.
+  bool bShouldEnable =
                        ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::YES) || ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::AUTO) && (bUseNvRtxHdr || bUseNvSuperResolution)))
 	                   && (m_videoSettings.m_PlaceboFrameMixer == -1)
 					   && m_videoSettings.m_PlaceboFrameMixerBypassQueue;
@@ -2191,7 +2197,7 @@ void CRendererPL::RenderStart(CRenderBuffer* buffer, const CRect& sourceRect, co
   {
 	// Pipeline should not be enabled but it is, flush queue and check if we should destroy it
 	m_RtxVideoProcessor.FlushHistoryQueue();
-	if(m_videoSettings.m_PlaceboNvRtxPipelineEnabled != (int) SettinglibPlaceboNvRtxPipelineEnabled::YES || m_RtxVideoProcessor.IsStreamHdr())
+	if(m_videoSettings.m_PlaceboNvRtxPipelineEnabled != (int) SettinglibPlaceboNvRtxPipelineEnabled::YES)
 	{
 	  m_RtxVideoProcessor.DisablePipeline();
 
@@ -2876,8 +2882,9 @@ void CRTXVideoProcessor::EvaluateRtxCapability(const VideoPicture& picture)
   
   m_bStreamIsHDR = (picture.color_primaries == AVCOL_PRI_BT2020) && (picture.color_transfer == AVCOL_TRC_SMPTE2084 || picture.color_transfer == AVCOL_TRC_ARIB_STD_B67);
   
-  //cl Super resolution with e.g. 1080p HDR material has washed out colors, need special correction, disable for now
-  m_isVsrViable = DX::DeviceResources::Get()->IsSuperResolutionSupported() && (picture.iWidth < 3840) && (picture.iHeight < 2160) && !m_bStreamIsHDR;
+  // Enable VSR on sub-4K SDR, HDR10 and HLG sources.
+  m_isVsrViable = DX::DeviceResources::Get()->IsSuperResolutionSupported() &&
+                  (picture.iWidth < 3840) && (picture.iHeight < 2160);
   m_isRtxHdrViable = DX::DeviceResources::Get()->IsRtxVideoHdrSupported() && !m_bStreamIsHDR;
   m_isRtxPipelineViable = (m_isVsrViable || m_isRtxHdrViable);
 }

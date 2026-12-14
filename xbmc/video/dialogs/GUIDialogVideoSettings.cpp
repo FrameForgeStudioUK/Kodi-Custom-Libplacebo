@@ -2174,11 +2174,11 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	AddButton(groupLpReset, SETTING_LIB_PLACEBO_LOAD_PRESET_HIGH_QUALITY, 55233, SettingLevel::Basic);
 
 	// Render Options
-	AddSlider(groupOptions, SETTING_LIB_PLACEBO_DISPLAY_HDR_PEAK_LUMINANCE, 55313, SettingLevel::Basic, videoSettings.m_PlaceboDisplayHdrPeakLuminance, "{0:5.0f}", (float)0.0, (float)10, (float)10000.0, 55313, usePopup);
+	AddSlider(groupOptions, SETTING_LIB_PLACEBO_DISPLAY_HDR_PEAK_LUMINANCE, 55313, SettingLevel::Expert, videoSettings.m_PlaceboDisplayHdrPeakLuminance, "{0:5.0f}", (float)0.0, (float)10, (float)10000.0, 55313, usePopup);
 	int dummy3 = videoSettings.m_PlaceboTargetContrast;
 	if(videoSettings.m_PlaceboTargetContrast > 0)
 	  dummy3 = std::max(-std::log10(videoSettings.m_PlaceboTargetContrast) * 20.0 + 141, 1.0);
-	AddSlider(groupOptions, SETTING_LIB_PLACEBO_TARGET_CONTRAST, 55383, SettingLevel::Basic, dummy3, -1, -1, 1, 121, 55383, usePopup);
+	AddSlider(groupOptions, SETTING_LIB_PLACEBO_TARGET_CONTRAST, 55383, SettingLevel::Expert, dummy3, -1, -1, 1, 121, 55383, usePopup);
 
 	entries.clear();
 	entries.emplace_back(55390, static_cast<int>(SettinglibPlaceboNvRtxPipelineEnabled::AUTO));
@@ -2196,12 +2196,12 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	entries.emplace_back(55315, static_cast<int>(SettinglibPlaceboTargetColorspaceHint::AUTO));
 	entries.emplace_back(55316, static_cast<int>(SettinglibPlaceboTargetColorspaceHint::NO));
 	entries.emplace_back(55317, static_cast<int>(SettinglibPlaceboTargetColorspaceHint::YES));
-	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_TARGET_COLORSPACE_HINT, 55314, SettingLevel::Basic, videoSettings.m_PlaceboTargetColorspaceHint, entries);
+	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_TARGET_COLORSPACE_HINT, 55314, SettingLevel::Expert, videoSettings.m_PlaceboTargetColorspaceHint, entries);
 	entries.clear();
 	entries.emplace_back(55319, static_cast<int>(SettinglibPlaceboTargetColorspaceHintMode::TARGET));
 	entries.emplace_back(55320, static_cast<int>(SettinglibPlaceboTargetColorspaceHintMode::SOURCE));
 	entries.emplace_back(55321, static_cast<int>(SettinglibPlaceboTargetColorspaceHintMode::SOURCE_DYNAMIC));
-	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_TARGET_COLORSPACE_HINT_MODE, 55318, SettingLevel::Basic, videoSettings.m_PlaceboTargetColorspaceHintMode, entries);
+	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_TARGET_COLORSPACE_HINT_MODE, 55318, SettingLevel::Expert, videoSettings.m_PlaceboTargetColorspaceHintMode, entries);
 
 	// Color_Adjustment
 	AddToggle(groupColorAjustment, SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, 55221, SettingLevel::Basic, videoSettings.m_PlaceboColorAdjustmentEnabled);
@@ -2252,12 +2252,12 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	AddToggle(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_ENABLED, 55213, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectEnabled);
 	AddButton(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_LOAD_PRESET_DEFAULT, 55234, SettingLevel::Basic);
 	AddButton(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_LOAD_PRESET_HIGH_QUALITY, 55235, SettingLevel::Basic);
-	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SMOOTHING_PERIOD, 55214, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectSmoothingPeriod, "{0:4.0f}", (float)0.0, (float)1.0, (float)1000.0, 55214, usePopup);
-	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SCENE_THRESHOLD_LOW, 55215, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectSceneThresholdLow, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55215, usePopup);
-	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SCENE_THRESHOLD_HIGH, 55216, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectSceneThresholdHigh, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55216, usePopup);
-	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_PERCENTILE, 55218, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectPercentile, "{0:6.3f}", (float)95.0, (float)0.001, (float)100.0, 55218, usePopup);
-	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_BLACK_CUTOFF, 55219, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectBlackCutoff, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55219, usePopup);
-	// deprecated AddToggle(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_ALLOW_DELAYED,                     55220, SettingLevel::Basic, videoSettings.m_PlaceboPeakDetectAllowDelayed);
+	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SMOOTHING_PERIOD, 55214, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectSmoothingPeriod, "{0:4.0f}", (float)0.0, (float)1.0, (float)1000.0, 55214, usePopup);
+	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SCENE_THRESHOLD_LOW, 55215, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectSceneThresholdLow, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55215, usePopup);
+	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SCENE_THRESHOLD_HIGH, 55216, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectSceneThresholdHigh, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55216, usePopup);
+	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_PERCENTILE, 55218, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectPercentile, "{0:6.3f}", (float)95.0, (float)0.001, (float)100.0, 55218, usePopup);
+	AddSlider(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_BLACK_CUTOFF, 55219, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectBlackCutoff, "{0:5.1f}", (float)0.0, (float)0.1, (float)100.0, 55219, usePopup);
+	// deprecated AddToggle(groupPeakDetect, SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_ALLOW_DELAYED,                     55220, SettingLevel::Expert, videoSettings.m_PlaceboPeakDetectAllowDelayed);
 
 	// Scalers
 	AddList(groupScaler, SETTING_LIB_PLACEBO_UPSCALER, 55223, SettingLevel::Basic, videoSettings.m_PlaceboUpscaler, CPLHelper::PlUpscalerOptionFiller, 55223);
@@ -2275,10 +2275,10 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_ENABLED, 55248, SettingLevel::Basic, videoSettings.m_PlaceboColorMapEnabled);
 	AddButton(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LOAD_PRESET_DEFAULT, 55246, SettingLevel::Basic);
 	AddButton(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LOAD_PRESET_HIGH_QUALITY, 55247, SettingLevel::Basic);
-	AddList(groupColorMap,   SETTING_LIB_PLACEBO_COLOR_MAP_INTENT,55298,SettingLevel::Basic,videoSettings.m_PlaceboColorMapIntent,CPLHelper::PlColorMapIntentOptionFiller,55298);
+	AddList(groupColorMap,   SETTING_LIB_PLACEBO_COLOR_MAP_INTENT,55298,SettingLevel::Expert,videoSettings.m_PlaceboColorMapIntent,CPLHelper::PlColorMapIntentOptionFiller,55298);
 	
 	
-	AddList(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_GAMUT_MAPPING, 55228, SettingLevel::Basic, videoSettings.m_PlaceboColorMapGamutMapping, CPLHelper::PlColorMapGamutMapFunctionOptionFiller, 55228);
+	AddList(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_GAMUT_MAPPING, 55228, SettingLevel::Expert, videoSettings.m_PlaceboColorMapGamutMapping, CPLHelper::PlColorMapGamutMapFunctionOptionFiller, 55228);
 	if(videoSettings.m_PlaceboColorMapGamutMapping != -1)
 	{
 	  std::string funcDesc = {};
@@ -2288,17 +2288,17 @@ void CGUIDialogVideoSettings::InitializeSettings()
 
 	  if((funcDesc == "Absolute colorimetric clip") || (funcDesc == "Darken and clip") || (funcDesc == "Colorimetric clip"))
 	  {
-		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_COLORIMETRIC_GAMMA, 55286, SettingLevel::Basic, videoSettings.m_PlaceboGamutConstantsColorimetricGamma, "{0:4.1f}", (float) 0.0, (float) 0.1, (float) 10.0, 55286, usePopup);
+		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_COLORIMETRIC_GAMMA, 55286, SettingLevel::Expert, videoSettings.m_PlaceboGamutConstantsColorimetricGamma, "{0:4.1f}", (float) 0.0, (float) 0.1, (float) 10.0, 55286, usePopup);
 	  }
 	  else if((funcDesc == "Perceptual mapping"))
 	  {
-		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_PERCEPTUAL_DEADZONE, 55287, SettingLevel::Basic, videoSettings.m_PlaceboGamutConstantsPerceptualDeadzone, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55287, usePopup);
-		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_PERCEPTUAL_STRENGTH, 55349, SettingLevel::Basic, videoSettings.m_PlaceboGamutConstantsPerceptualStrength, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55349, usePopup);
+		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_PERCEPTUAL_DEADZONE, 55287, SettingLevel::Expert, videoSettings.m_PlaceboGamutConstantsPerceptualDeadzone, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55287, usePopup);
+		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_PERCEPTUAL_STRENGTH, 55349, SettingLevel::Expert, videoSettings.m_PlaceboGamutConstantsPerceptualStrength, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55349, usePopup);
 	  }
 	  else if((funcDesc == "Soft clipping"))
 	  {
-		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_SOFTCLIP_DESAT, 55288, SettingLevel::Basic, videoSettings.m_PlaceboGamutConstantsSoftclipDesat, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55288, usePopup);
-		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_SOFTCLIP_KNEE, 55289, SettingLevel::Basic, videoSettings.m_PlaceboGamutConstantsSoftclipKnee, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55289, usePopup);
+		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_SOFTCLIP_DESAT, 55288, SettingLevel::Expert, videoSettings.m_PlaceboGamutConstantsSoftclipDesat, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55288, usePopup);
+		AddSlider(groupColorMap, SETTING_LIB_PLACEBO_GAMUT_CONSTANTS_SOFTCLIP_KNEE, 55289, SettingLevel::Expert, videoSettings.m_PlaceboGamutConstantsSoftclipKnee, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55289, usePopup);
 	  }
 	}
 	
@@ -2307,17 +2307,17 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	//AddInfoLabelButton(groupSdr, SETTING_LIB_PLACEBO_SDR_TO_HDR_LABEL, 55352, SettingLevel::Basic, " ");
 	AddToggle(groupSdr, SETTING_LIB_PLACEBO_USE_HDR_FOR_SDR, 55351, SettingLevel::Basic, videoSettings.m_PlaceboUseHdrForSdr);
 	AddButton(groupSdr, SETTING_LIB_PLACEBO_SDR_TO_HDR_LOAD_PRESET, 55353, SettingLevel::Basic);
-	AddSlider(groupSdr, SETTING_LIB_PLACEBO_DISPLAY_SDR_PEAK_LUMINANCE, 55347, SettingLevel::Basic, videoSettings.m_PlaceboDisplaySdrPeakLuminance, "{0:5.0f}", (float) 0.0, (float) 10, (float) 10000.0, 55347, usePopup);
+	AddSlider(groupSdr, SETTING_LIB_PLACEBO_DISPLAY_SDR_PEAK_LUMINANCE, 55347, SettingLevel::Expert, videoSettings.m_PlaceboDisplaySdrPeakLuminance, "{0:5.0f}", (float) 0.0, (float) 10, (float) 10000.0, 55347, usePopup);
 
 	int dummy2 = videoSettings.m_PlaceboSdrTargetContrast;
 	if(videoSettings.m_PlaceboSdrTargetContrast > 0)
 	  dummy2 = std::max(-std::log10(videoSettings.m_PlaceboSdrTargetContrast) * 20.0 + 141, 1.0);
-	AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_TARGET_CONTRAST, 55383, SettingLevel::Basic, dummy2, -1, -1, 1, 121, 55383, usePopup);
-	AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSdrSaturation, "{0:4.1f}", (float) 0.0, (float) 0.5, (float) 100.0, 55210, usePopup);
-	AddToggle(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_INVERSE_TONE_MAPPING, 55291, SettingLevel::Basic, videoSettings.m_PlaceboSdrColorMapInverseToneMapping);
-	AddToggle(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_GAMUT_EXPANSION, 55290, SettingLevel::Basic, videoSettings.m_PlaceboSdrColorMapGamutExpansion);
-	AddList(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_INTENT, 55298, SettingLevel::Basic, videoSettings.m_PlaceboSdrColorMapIntent, CPLHelper::PlColorMapIntentOptionFiller, 55298);
-	AddList(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_GAMUT_MAPPING, 55228, SettingLevel::Basic, videoSettings.m_PlaceboSdrColorMapGamutMapping, CPLHelper::PlColorMapGamutMapFunctionOptionFiller, 55228);
+	AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_TARGET_CONTRAST, 55383, SettingLevel::Expert, dummy2, -1, -1, 1, 121, 55383, usePopup);
+	AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_SATURATION, 55210, SettingLevel::Expert, videoSettings.m_PlaceboSdrSaturation, "{0:4.1f}", (float) 0.0, (float) 0.5, (float) 100.0, 55210, usePopup);
+	AddToggle(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_INVERSE_TONE_MAPPING, 55291, SettingLevel::Expert, videoSettings.m_PlaceboSdrColorMapInverseToneMapping);
+	AddToggle(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_GAMUT_EXPANSION, 55290, SettingLevel::Expert, videoSettings.m_PlaceboSdrColorMapGamutExpansion);
+	AddList(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_INTENT, 55298, SettingLevel::Expert, videoSettings.m_PlaceboSdrColorMapIntent, CPLHelper::PlColorMapIntentOptionFiller, 55298);
+	AddList(groupSdr, SETTING_LIB_PLACEBO_SDR_COLOR_MAP_GAMUT_MAPPING, 55228, SettingLevel::Expert, videoSettings.m_PlaceboSdrColorMapGamutMapping, CPLHelper::PlColorMapGamutMapFunctionOptionFiller, 55228);
 	if(videoSettings.m_PlaceboSdrColorMapGamutMapping != -1)
 	{
 	  std::string funcDesc = {};
@@ -2327,40 +2327,40 @@ void CGUIDialogVideoSettings::InitializeSettings()
 
 	  if((funcDesc == "Absolute colorimetric clip") || (funcDesc == "Darken and clip") || (funcDesc == "Colorimetric clip"))
 	  {
-		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_COLORIMETRIC_GAMMA, 55286, SettingLevel::Basic, videoSettings.m_PlaceboSdrGamutConstantsColorimetricGamma, "{0:4.1f}", (float) 0.0, (float) 0.1, (float) 10.0, 55286, usePopup);
+		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_COLORIMETRIC_GAMMA, 55286, SettingLevel::Expert, videoSettings.m_PlaceboSdrGamutConstantsColorimetricGamma, "{0:4.1f}", (float) 0.0, (float) 0.1, (float) 10.0, 55286, usePopup);
 	  }
 	  else if((funcDesc == "Perceptual mapping"))
 	  {
-		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_PERCEPTUAL_DEADZONE, 55287, SettingLevel::Basic, videoSettings.m_PlaceboSdrGamutConstantsPerceptualDeadzone, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55287, usePopup);
-		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_PERCEPTUAL_STRENGTH, 55349, SettingLevel::Basic, videoSettings.m_PlaceboSdrGamutConstantsPerceptualStrength, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55349, usePopup);
+		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_PERCEPTUAL_DEADZONE, 55287, SettingLevel::Expert, videoSettings.m_PlaceboSdrGamutConstantsPerceptualDeadzone, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55287, usePopup);
+		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_PERCEPTUAL_STRENGTH, 55349, SettingLevel::Expert, videoSettings.m_PlaceboSdrGamutConstantsPerceptualStrength, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55349, usePopup);
 	  }
 	  else if((funcDesc == "Soft clipping"))
 	  {
-		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_SOFTCLIP_DESAT, 55288, SettingLevel::Basic, videoSettings.m_PlaceboSdrGamutConstantsSoftclipDesat, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55288, usePopup);
-		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_SOFTCLIP_KNEE, 55289, SettingLevel::Basic, videoSettings.m_PlaceboSdrGamutConstantsSoftclipKnee, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55289, usePopup);
+		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_SOFTCLIP_DESAT, 55288, SettingLevel::Expert, videoSettings.m_PlaceboSdrGamutConstantsSoftclipDesat, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55288, usePopup);
+		AddSlider(groupSdr, SETTING_LIB_PLACEBO_SDR_GAMUT_CONSTANTS_SOFTCLIP_KNEE, 55289, SettingLevel::Expert, videoSettings.m_PlaceboSdrGamutConstantsSoftclipKnee, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55289, usePopup);
 	  }
 	}
 	InitializeToneMappingMenuSdr(videoSettings, groupSdr);
 
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_CONTRAST_RECOVERY, 55284, SettingLevel::Basic, videoSettings.m_PlaceboColorMapContrastRecovery, "{0:4.2f}", (float)0.0, (float)0.01, (float)2.0, 55284, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_CONTRAST_SMOOTHNESS, 55285, SettingLevel::Basic, videoSettings.m_PlaceboColorMapContrastSmoothness, "{0:4.1f}", (float)1.0, (float)0.1, (float)32.0, 55285, usePopup);
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_GAMUT_EXPANSION, 55290, SettingLevel::Basic, videoSettings.m_PlaceboColorMapGamutExpansion);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_CONTRAST_RECOVERY, 55284, SettingLevel::Expert, videoSettings.m_PlaceboColorMapContrastRecovery, "{0:4.2f}", (float)0.0, (float)0.01, (float)2.0, 55284, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_CONTRAST_SMOOTHNESS, 55285, SettingLevel::Expert, videoSettings.m_PlaceboColorMapContrastSmoothness, "{0:4.1f}", (float)1.0, (float)0.1, (float)32.0, 55285, usePopup);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_GAMUT_EXPANSION, 55290, SettingLevel::Expert, videoSettings.m_PlaceboColorMapGamutExpansion);
 
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_INVERSE_TONE_MAPPING, 55291, SettingLevel::Basic, videoSettings.m_PlaceboColorMapInverseToneMapping);
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_SHOW_CLIPPING, 55297, SettingLevel::Basic, videoSettings.m_PlaceboColorMapShowClipping);
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_FORCE_TONE_MAPPING_LUT, 55299, SettingLevel::Basic, videoSettings.m_PlaceboColorMapForceToneMappingLut);
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_LUT, 55277, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeLut);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_X0, 55278, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeRectX0, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55278, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_X1, 55279, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeRectX1, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55279, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_Y0, 55280, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeRectY0, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55280, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_Y1, 55281, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeRectY1, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55281, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_HUE, 55282, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeHue, "{0:3.0f}", (float) 0.0, (float) 1.0, (float) 360.0, 55282, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_THETA, 55283, SettingLevel::Basic, videoSettings.m_PlaceboColorMapVisualizeTheta, "{0:3.0f}", (float) 0.0, (float) 1.0, (float) 360.0, 55283, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_I, 55292, SettingLevel::Basic, videoSettings.m_PlaceboColorMapLut3dSizeI, -1, 0, 1, 1024, 55292, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_C, 55293, SettingLevel::Basic, videoSettings.m_PlaceboColorMapLut3dSizeC, -1, 0, 1, 1024, 55293, usePopup);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_H, 55294, SettingLevel::Basic, videoSettings.m_PlaceboColorMapLut3dSizeH, -1, 0, 1, 1024, 55294, usePopup);
-	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_TRICUBIC, 55295, SettingLevel::Basic, videoSettings.m_PlaceboColorMapLut3dTricubic);
-	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT_SIZE, 55296, SettingLevel::Basic, videoSettings.m_PlaceboColorMapLutSize, -1, 0, 1, 1024, 55296, usePopup);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_INVERSE_TONE_MAPPING, 55291, SettingLevel::Expert, videoSettings.m_PlaceboColorMapInverseToneMapping);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_SHOW_CLIPPING, 55297, SettingLevel::Expert, videoSettings.m_PlaceboColorMapShowClipping);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_FORCE_TONE_MAPPING_LUT, 55299, SettingLevel::Expert, videoSettings.m_PlaceboColorMapForceToneMappingLut);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_LUT, 55277, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeLut);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_X0, 55278, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeRectX0, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55278, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_X1, 55279, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeRectX1, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55279, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_Y0, 55280, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeRectY0, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55280, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_RECT_Y1, 55281, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeRectY1, "{0:4.2f}", (float) 0.0, (float) 0.01, (float) 1.0, 55281, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_HUE, 55282, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeHue, "{0:3.0f}", (float) 0.0, (float) 1.0, (float) 360.0, 55282, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_VISUALIZE_THETA, 55283, SettingLevel::Expert, videoSettings.m_PlaceboColorMapVisualizeTheta, "{0:3.0f}", (float) 0.0, (float) 1.0, (float) 360.0, 55283, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_I, 55292, SettingLevel::Expert, videoSettings.m_PlaceboColorMapLut3dSizeI, -1, 0, 1, 1024, 55292, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_C, 55293, SettingLevel::Expert, videoSettings.m_PlaceboColorMapLut3dSizeC, -1, 0, 1, 1024, 55293, usePopup);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_SIZE_H, 55294, SettingLevel::Expert, videoSettings.m_PlaceboColorMapLut3dSizeH, -1, 0, 1, 1024, 55294, usePopup);
+	AddToggle(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT3D_TRICUBIC, 55295, SettingLevel::Expert, videoSettings.m_PlaceboColorMapLut3dTricubic);
+	AddSlider(groupColorMap, SETTING_LIB_PLACEBO_COLOR_MAP_LUT_SIZE, 55296, SettingLevel::Expert, videoSettings.m_PlaceboColorMapLutSize, -1, 0, 1, 1024, 55296, usePopup);
 
 	// Deband
 	AddToggle(groupDeband, SETTING_LIB_PLACEBO_DEBAND_ENABLED, 55237, SettingLevel::Basic, videoSettings.m_PlaceboDebandEnabled);

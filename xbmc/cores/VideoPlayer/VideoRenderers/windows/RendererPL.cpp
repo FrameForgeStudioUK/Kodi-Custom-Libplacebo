@@ -1564,8 +1564,15 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
 	opt->color_map_params.gamut_constants.softclip_knee = videoSettings.m_PlaceboSdrGamutConstantsSoftclipKnee;
   }
 
-  // Process HDR/SDR brightness and contrast settings
+  // Manual adjustments are opt-in. A saved HDR-to-SDR contrast/brightness
+  // setting must not affect automatic tone mapping when colour adjustments
+  // are disabled. Reset both on each frame because the libplacebo options
+  // object can retain values from the previously played video.
+  opt->color_adjustment.brightness = 0.0f;
+  opt->color_adjustment.contrast = 1.0f;
   m_bHdrIn = pl_color_transfer_is_hdr(frameIn.color.transfer);
+  if (videoSettings.m_PlaceboColorAdjustmentEnabled)
+  {
   if(m_bHdrIn && m_bHdrOut)
   {
 	opt->color_adjustment.brightness = CPLHelper::BrightnessKodi2Pl(videoSettings.m_PlaceboBrightnessHdrHdr);
@@ -1586,6 +1593,8 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   {
 	opt->color_adjustment.brightness = CPLHelper::BrightnessKodi2Pl(videoSettings.m_PlaceboBrightnessSdrSdr);
 	opt->color_adjustment.contrast = CPLHelper::ContrastKodi2Pl(videoSettings.m_PlaceboContrastSdrSdr);
+  }
+
   }
 
   // RTX pipeline overrides
@@ -2141,7 +2150,11 @@ void CRendererPL::RenderStart(CRenderBuffer* buffer, const CRect& sourceRect, co
   bool bUseNvRtxHdr;
   bool bUseNvSuperResolution;
   CheckNvRtxStatus(bUseNvRtxHdr, bUseNvSuperResolution);
-  bool bShouldEnable = ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::YES) || ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::AUTO) && (bUseNvRtxHdr || bUseNvSuperResolution)))
+  // Native HDR (PQ and HLG) should not pass through the SDR-oriented RTX
+  // processor: a forced RTX pipeline can otherwise discard the HDR transfer
+  // and mastering metadata before libplacebo performs display tone mapping.
+  bool bShouldEnable = !m_RtxVideoProcessor.IsStreamHdr() &&
+                       ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::YES) || ((m_videoSettings.m_PlaceboNvRtxPipelineEnabled == (int) SettinglibPlaceboNvRtxPipelineEnabled::AUTO) && (bUseNvRtxHdr || bUseNvSuperResolution)))
 	                   && (m_videoSettings.m_PlaceboFrameMixer == -1)
 					   && m_videoSettings.m_PlaceboFrameMixerBypassQueue;
   if(m_RtxVideoProcessor.IsRtxPipelineViable() && bShouldEnable)
@@ -2178,7 +2191,7 @@ void CRendererPL::RenderStart(CRenderBuffer* buffer, const CRect& sourceRect, co
   {
 	// Pipeline should not be enabled but it is, flush queue and check if we should destroy it
 	m_RtxVideoProcessor.FlushHistoryQueue();
-	if(m_videoSettings.m_PlaceboNvRtxPipelineEnabled != (int) SettinglibPlaceboNvRtxPipelineEnabled::YES)
+	if(m_videoSettings.m_PlaceboNvRtxPipelineEnabled != (int) SettinglibPlaceboNvRtxPipelineEnabled::YES || m_RtxVideoProcessor.IsStreamHdr())
 	{
 	  m_RtxVideoProcessor.DisablePipeline();
 

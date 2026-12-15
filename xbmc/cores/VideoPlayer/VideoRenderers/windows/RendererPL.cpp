@@ -1496,12 +1496,13 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   if(pl_color_transfer_is_hdr(frameOut.color.transfer) && videoSettings.m_PlaceboDisplayHdrPeakLuminance && (!frameOut.color.hdr.max_luma || !strict_sw_params))
 	frameOut.color.hdr.max_luma = videoSettings.m_PlaceboDisplayHdrPeakLuminance;
 
-  if(!pl_color_transfer_is_hdr(frameIn.color.transfer) && videoSettings.m_PlaceboDisplaySdrPeakLuminance && (!frameOut.color.hdr.max_luma || !strict_sw_params))
+  // The SDR display peak describes the *output*, not the source.
+  // HDR10 -> SDR must use the configured SDR target just like SDR -> SDR.
+  // A zero value retains libplacebo's automatic SDR target behaviour.
+  if (!pl_color_transfer_is_hdr(frameOut.color.transfer) &&
+      videoSettings.m_PlaceboDisplaySdrPeakLuminance > 0.0f)
   {
-	if(videoSettings.m_PlaceboUseHdrForSdr)
-      frameOut.color.hdr.max_luma = videoSettings.m_PlaceboDisplaySdrPeakLuminance;
-	else
-	  frameOut.color.hdr.max_luma = frameOut.color.hdr.max_luma; //cl 
+    frameOut.color.hdr.max_luma = videoSettings.m_PlaceboDisplaySdrPeakLuminance;
   }
 
   bool clip_gamut = pl_primaries_valid(&frameOut.color.hdr.prim);

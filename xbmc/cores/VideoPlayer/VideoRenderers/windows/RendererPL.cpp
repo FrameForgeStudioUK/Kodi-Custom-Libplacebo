@@ -1468,7 +1468,18 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   {
     if (m_failedOutputFormat != target.GetFormat())
       CLog::LogF(LOGERROR, "libplacebo could not wrap render target {}",
-                 DX::DXGIFormatToString(target.GetFormat()));
+                 DX::DXGIFormatToString(target.GetFormat()),
+        opt->params.color_map_params != nullptr,
+        opt->color_map_params.tone_mapping_function &&
+                opt->color_map_params.tone_mapping_function->description
+            ? opt->color_map_params.tone_mapping_function->description
+            : "default",
+        opt->color_map_params.inverse_tone_mapping,
+        frameIn.color.hdr.max_luma,
+        frameIn.color.hdr.max_cll,
+        frameOut.color.hdr.max_luma,
+        frameOut.color.hdr.min_luma,
+        static_cast<int>(videoSettings.m_PlaceboTargetColorspaceHintMode));
     m_failedOutputFormat = target.GetFormat();
     pl_tex_destroy(gpu, &output);
     return;
@@ -1631,7 +1642,9 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   {
     const std::string colourTrace = StringUtils::Format(
         "input={} / {} / {}, range={}, {}-bit; output={} / {}, range={}, {}-bit; "
-        "RTX={} VSR={} RTX_HDR={} display_HDR={} DXGI={}",
+        "RTX={} VSR={} RTX_HDR={} display_HDR={} DXGI={}; "
+        "color_map={} tone_map={} inverse_map={} src_max_luma={} src_max_cll={} "
+        "target_max_luma={} target_min_luma={} hint_mode={}",
         pl_color_system_name(frameIn.repr.sys),
         pl_color_primaries_name(frameIn.color.primaries),
         pl_color_transfer_name(frameIn.color.transfer),

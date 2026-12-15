@@ -1658,7 +1658,18 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
         m_bUseNvSuperResolution,
         m_bUseNvRtxHdr,
         m_bHdrOut,
-        DX::DXGIFormatToString(target.GetFormat()));
+        DX::DXGIFormatToString(target.GetFormat()),
+        opt->params.color_map_params != nullptr,
+        opt->color_map_params.tone_mapping_function &&
+                opt->color_map_params.tone_mapping_function->description
+            ? opt->color_map_params.tone_mapping_function->description
+            : "default",
+        opt->color_map_params.inverse_tone_mapping,
+        frameIn.color.hdr.max_luma,
+        frameIn.color.hdr.max_cll,
+        frameOut.color.hdr.max_luma,
+        frameOut.color.hdr.min_luma,
+        static_cast<int>(videoSettings.m_PlaceboTargetColorspaceHintMode));
     static std::string lastColourTrace;
     if (colourTrace != lastColourTrace)
     {

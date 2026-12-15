@@ -86,6 +86,43 @@ void CMediaSettings::SetDefaultVideoSettings(const CVideoSettings& videoSettings
                       videoSettings.m_FFmpegSharpenStrength / 10.0);
 }
 
+void CMediaSettings::SetDefaultColourLevels(bool hdrSource, const CVideoSettings& settings)
+{
+  std::unique_lock lock(m_critical);
+  auto& defaults = m_defaultVideoSettings;
+  // A disabled legacy adjustment block may contain stale values. Don't activate
+  // those values (or any other source's levels) while saving new defaults.
+  if (!defaults.m_PlaceboColorAdjustmentEnabled && settings.m_PlaceboColorAdjustmentEnabled)
+  {
+    defaults.m_PlaceboBrightnessSdrSdr = defaults.m_PlaceboBrightnessSdrHdr = 50.0f;
+    defaults.m_PlaceboBrightnessHdrSdr = defaults.m_PlaceboBrightnessHdrHdr = 50.0f;
+    defaults.m_PlaceboContrastSdrSdr = defaults.m_PlaceboContrastSdrHdr = 50.0f;
+    defaults.m_PlaceboContrastHdrSdr = defaults.m_PlaceboContrastHdrHdr = 50.0f;
+    defaults.m_Gamma = 20.0f;
+    defaults.m_PlaceboHue = 0.0f;
+    defaults.m_PlaceboSaturation = 50.0f;
+    defaults.m_PlaceboTemperature = 6500.0f;
+    defaults.m_PlaceboColorAdjustmentEnabled = true;
+  }
+  const auto level = [&settings](float value)
+  { return settings.m_PlaceboColorAdjustmentEnabled ? value : 50.0f; };
+  if (hdrSource)
+  {
+    defaults.m_PlaceboBrightnessHdrSdr = level(settings.m_PlaceboBrightnessHdrSdr);
+    defaults.m_PlaceboBrightnessHdrHdr = level(settings.m_PlaceboBrightnessHdrHdr);
+    defaults.m_PlaceboContrastHdrSdr = level(settings.m_PlaceboContrastHdrSdr);
+    defaults.m_PlaceboContrastHdrHdr = level(settings.m_PlaceboContrastHdrHdr);
+  }
+  else
+  {
+    defaults.m_PlaceboBrightnessSdrSdr = level(settings.m_PlaceboBrightnessSdrSdr);
+    defaults.m_PlaceboBrightnessSdrHdr = level(settings.m_PlaceboBrightnessSdrHdr);
+    defaults.m_PlaceboContrastSdrSdr = level(settings.m_PlaceboContrastSdrSdr);
+    defaults.m_PlaceboContrastSdrHdr = level(settings.m_PlaceboContrastSdrHdr);
+  }
+  CPLHelper::UpdateLibPLaceboParamsFromVideoSettings(defaults);
+}
+
 bool CMediaSettings::LoadVideoSettings(const TiXmlNode* settings, CVideoSettings& vs)
 {
   if(!settings)

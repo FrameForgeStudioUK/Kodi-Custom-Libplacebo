@@ -26859,3 +26859,19 @@ msgstr ""
 msgctxt "#55414"
 msgid "Set the filter strength for videos that have no saved filter settings."
 msgstr ""
+
+msgctxt "#55415"
+msgid "Save colour levels as SDR default"
+msgstr ""
+
+msgctxt "#55416"
+msgid "Save colour levels as HDR default"
+msgstr ""
+
+msgctxt "#55417"
+msgid "Save brightness and contrast for this type of video? Existing per-video settings are kept."
+msgstr ""
+
+msgctxt "#55418"
+msgid "Use automatic HDR tone mapping"
+msgstr ""

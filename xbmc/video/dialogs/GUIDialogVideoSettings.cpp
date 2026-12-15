@@ -112,6 +112,9 @@ using namespace XFILE;
 #define SETTING_VIDEO_LIBPLACEBO          "video.libplacebo"
 
 #define SETTING_VIDEO_MAKE_DEFAULT          "video.save"
+#define SETTING_VIDEO_SAVE_COLOUR_SDR       "video.save.colour.sdr"
+#define SETTING_VIDEO_SAVE_COLOUR_HDR       "video.save.colour.hdr"
+#define SETTING_VIDEO_AUTOMATIC_TONE_MAP    "video.colour.automatic"
 #define SETTING_VIDEO_RESET_FILE_TO_DEFAULT "video.reset_file_to_default"
 #define SETTING_VIDEO_CALIBRATION           "video.calibration"
 #define SETTING_VIDEO_STREAM                "video.stream"
@@ -585,6 +588,8 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
   else if (settingId == SETTING_LIB_PLACEBO_COLOR_MAP_TONE_MAPPING)
   {
 	vs.m_PlaceboColorMapToneMapping = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
+	vs.m_PlaceboColorMapEnabled = true;
+	m_placeboOptions->params.color_map_params = &m_placeboOptions->color_map_params;
 	m_placeboOptions->color_map_params.tone_mapping_function = vs.m_PlaceboColorMapToneMapping == -1 ? NULL : pl_tone_map_functions[vs.m_PlaceboColorMapToneMapping];
 
 	vs.m_PlaceboColorMapToneMapParameter = 0.0;
@@ -921,6 +926,7 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	vs.m_PlaceboColorAdjustmentEnabled = true;
 	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
 	appPlayer->SetVideoSettings(vs);
+	GetSettingsManager()->SetBool(SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, true);
 	}
   else if(settingId == SETTING_LIB_PLACEBO_CONTRAST)
   {
@@ -940,6 +946,7 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	vs.m_PlaceboColorAdjustmentEnabled = true;
 	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
 	appPlayer->SetVideoSettings(vs);
+	GetSettingsManager()->SetBool(SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, true);
 	}
   else if(settingId == SETTING_LIB_PLACEBO_VSR_GAMMA_CORRECTION)
   {
@@ -1498,6 +1505,35 @@ void CGUIDialogVideoSettings::OnSettingAction(const std::shared_ptr<const CSetti
 
 	CServiceBroker::GetGUI()->GetWindowManager().ForceActivateWindow(WINDOW_SCREEN_CALIBRATION);
   }
+  else if (settingId == SETTING_VIDEO_AUTOMATIC_TONE_MAP)
+  {
+    m_placeboOptions->color_map_params = pl_color_map_default_params;
+    m_placeboOptions->params.color_map_params = &m_placeboOptions->color_map_params;
+    CPLHelper::UpdateVideoSettingsFromLibPLaceboParams(vs);
+    appPlayer->SetVideoSettings(vs);
+    SetupView();
+  }
+  else if (settingId == SETTING_VIDEO_SAVE_COLOUR_SDR ||
+           settingId == SETTING_VIDEO_SAVE_COLOUR_HDR)
+  {
+    const bool hdrSource = settingId == SETTING_VIDEO_SAVE_COLOUR_HDR;
+    const auto settingsComponent = CServiceBroker::GetSettingsComponent();
+    if (settingsComponent->GetProfileManager()->GetMasterProfile().getLockMode() !=
+            LockMode::EVERYONE &&
+        !g_passwordManager.CheckSettingLevelLock(::SettingLevel::Expert))
+      return;
+
+    bool hdrIn = false;
+    bool hdrOut = false;
+    appPlayer->GetRendererIOFormat(hdrIn, hdrOut);
+    if (hdrIn == hdrSource &&
+        CGUIDialogYesNo::ShowAndGetInput(CVariant(hdrSource ? 55416 : 55415), CVariant(55417)))
+    {
+      CMediaSettings::GetInstance().SetDefaultColourLevels(hdrSource, vs);
+      if (!settingsComponent->GetSettings()->Save())
+        CLog::Log(LOGERROR, "Failed to save default video colour levels");
+    }
+  }
   else if (settingId == SETTING_VIDEO_MAKE_DEFAULT)
   {
 	Save();
@@ -2001,11 +2037,12 @@ void CGUIDialogVideoSettings::InitializeSettings()
   CreateGroup(groupNativeColour, hdrCategory);
   CreateGroup(groupRTX, advancedCategory);
   CreateGroup(groupColorAjustment, category);
+  CreateGroup(groupNativeColourAdjustment, advancedCategory);
   CreateGroup(groupPeakDetect, advancedCategory);
-  CreateGroup(groupColorMap, hdrCategory);
+  CreateGroup(groupColorMap, advancedCategory);
   CreateGroup(groupToneMappingConstants, advancedCategory);
   CreateGroup(groupGamutMappingConstants, advancedCategory);
-  CreateGroup(groupSdr, hdrCategory);
+  CreateGroup(groupSdr, advancedCategory);
   CreateGroup(groupScaler, advancedCategory);
   CreateGroup(groupMixer, advancedCategory);
   CreateGroup(groupDeinterlace, advancedCategory);
@@ -2249,10 +2286,15 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55377, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55377, false);
 	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55378, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55378, false);
 	}
-	AddSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, videoSettings.m_Gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, false);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, videoSettings.m_PlaceboHue, "{0:3.0f}", (float)0.0, (float)1.0, (float)360.0, 55222, false);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSaturation, "{0:4.1f}", (float)0.0, (float)0.5, (float)100.0, 55210, false);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212, SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{0:6.0f}K", (float)1700, (float)10.0, (float)10000, 55212, false);
+    if (bHdrIn)
+      AddButton(groupColorAjustment, SETTING_VIDEO_AUTOMATIC_TONE_MAP, 55418, SettingLevel::Basic);
+    AddButton(groupColorAjustment,
+              bHdrIn ? SETTING_VIDEO_SAVE_COLOUR_HDR : SETTING_VIDEO_SAVE_COLOUR_SDR,
+              bHdrIn ? 55416 : 55415, SettingLevel::Basic);
+	AddSlider(groupNativeColourAdjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, videoSettings.m_Gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, false);
+	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, videoSettings.m_PlaceboHue, "{0:3.0f}", (float)0.0, (float)1.0, (float)360.0, 55222, false);
+	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSaturation, "{0:4.1f}", (float)0.0, (float)0.5, (float)100.0, 55210, false);
+	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212, SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{0:6.0f}K", (float)1700, (float)10.0, (float)10000, 55212, false);
 
 	// Peak_Detection
 	// cl parameters range conversion..., not just this group

@@ -51,6 +51,7 @@ public:
   CVideoSettings& GetDefaultVideoSettings() { return m_defaultVideoSettings; }
   CVideoSettings GetDefaultVideoSettingsForPlayback() const;
   void SetDefaultVideoSettings(const CVideoSettings& settings);
+  void SetDefaultColourLevels(bool hdrSource, const CVideoSettings& settings);
 
 
   const CGameSettings& GetDefaultGameSettings() const { return m_defaultGameSettings; }

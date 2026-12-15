@@ -2000,11 +2000,11 @@ void CGUIDialogVideoSettings::InitializeSettings()
   CreateGroup(groupOptions, hdrCategory);
   CreateGroup(groupNativeColour, hdrCategory);
   CreateGroup(groupRTX, advancedCategory);
-  CreateGroup(groupColorAjustment, hdrCategory);
-  CreateGroup(groupPeakDetect, hdrCategory);
+  CreateGroup(groupColorAjustment, category);
+  CreateGroup(groupPeakDetect, advancedCategory);
   CreateGroup(groupColorMap, hdrCategory);
-  CreateGroup(groupToneMappingConstants, hdrCategory);
-  CreateGroup(groupGamutMappingConstants, hdrCategory);
+  CreateGroup(groupToneMappingConstants, advancedCategory);
+  CreateGroup(groupGamutMappingConstants, advancedCategory);
   CreateGroup(groupSdr, hdrCategory);
   CreateGroup(groupScaler, advancedCategory);
   CreateGroup(groupMixer, advancedCategory);
@@ -2012,9 +2012,9 @@ void CGUIDialogVideoSettings::InitializeSettings()
   CreateGroup(groupDeband, advancedCategory);
   CreateGroup(groupSigmoid, advancedCategory);
   CreateGroup(groupDither, advancedCategory);
-  CreateGroup(groupCone, hdrCategory);
+  CreateGroup(groupCone, advancedCategory);
   CreateGroup(groupMisc, advancedCategory);
-  CreateGroup(groupLut, hdrCategory);
+  CreateGroup(groupLut, advancedCategory);
 
   TranslatableIntegerSettingOptions entries;
 
@@ -2212,9 +2212,9 @@ void CGUIDialogVideoSettings::InitializeSettings()
 
 	// Color_Adjustment
 	AddToggle(groupColorAjustment, SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, 55221, SettingLevel::Basic, videoSettings.m_PlaceboColorAdjustmentEnabled);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_BRIGHTNESS, 464, SettingLevel::Basic, static_cast<int>(videoSettings.m_Brightness), 14047, 1, 464, usePopup);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_CONTRAST, 465, SettingLevel::Basic, static_cast<int>(videoSettings.m_Contrast), 14047, 1, 465, usePopup);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, static_cast<int>(videoSettings.m_Gamma), 14047, 1, 466, usePopup);
+	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_BRIGHTNESS, 464, SettingLevel::Basic, static_cast<int>(videoSettings.m_Brightness), 14047, 1, 464, false);
+	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_CONTRAST, 465, SettingLevel::Basic, static_cast<int>(videoSettings.m_Contrast), 14047, 1, 465, false);
+	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, static_cast<int>(videoSettings.m_Gamma), 14047, 1, 466, false);
 
 	float brightness;
 	float contrast;
@@ -2225,34 +2225,34 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	{
 	  brightness = videoSettings.m_PlaceboBrightnessSdrSdr;
 	  contrast = videoSettings.m_PlaceboContrastSdrSdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55371, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55371, usePopup);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55372, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55372, usePopup);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55371, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55371, false);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55372, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55372, false);
 	}
 	else if(bHdrIn && bHdrOut)
 	{
 	  brightness = videoSettings.m_PlaceboBrightnessHdrHdr;
 	  contrast = videoSettings.m_PlaceboContrastHdrHdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55373, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55373, usePopup);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55374, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55374, usePopup);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55373, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55373, false);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55374, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55374, false);
 	}
 	else if(bHdrIn && !bHdrOut)
 	{
 	  brightness = videoSettings.m_PlaceboBrightnessHdrSdr;
 	  contrast = videoSettings.m_PlaceboContrastHdrSdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55375, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55375, usePopup);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55376, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55376, usePopup);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55375, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55375, false);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55376, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55376, false);
 	}
 	else if(!bHdrIn && bHdrOut)
 	{
 	  brightness = videoSettings.m_PlaceboBrightnessSdrHdr;
 	  contrast = videoSettings.m_PlaceboContrastSdrHdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55377, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55377, usePopup);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55378, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55378, usePopup);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55377, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55377, false);
+	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55378, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55378, false);
 	}
-	AddSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, videoSettings.m_Gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, usePopup);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, videoSettings.m_PlaceboHue, "{0:3.0f}", (float)0.0, (float)1.0, (float)360.0, 55222, usePopup);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSaturation, "{0:4.1f}", (float)0.0, (float)0.5, (float)100.0, 55210, usePopup);
-	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212, SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{0:6.0f}K", (float)1700, (float)10.0, (float)10000, 55212, usePopup);
+	AddSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, videoSettings.m_Gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, false);
+	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, videoSettings.m_PlaceboHue, "{0:3.0f}", (float)0.0, (float)1.0, (float)360.0, 55222, false);
+	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSaturation, "{0:4.1f}", (float)0.0, (float)0.5, (float)100.0, 55210, false);
+	AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212, SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{0:6.0f}K", (float)1700, (float)10.0, (float)10000, 55212, false);
 
 	// Peak_Detection
 	// cl parameters range conversion..., not just this group

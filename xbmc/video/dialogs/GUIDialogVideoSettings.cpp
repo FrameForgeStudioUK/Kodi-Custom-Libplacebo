@@ -457,7 +457,10 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
   else if (settingId == SETTING_LIB_PLACEBO_SATURATION)
   {
 	vs.m_PlaceboSaturation = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
+	// Editing a colour slider must take effect without a separate enable step.
+	vs.m_PlaceboColorAdjustmentEnabled = true;
 	m_placeboOptions->color_adjustment.saturation = pow(10.0, (vs.m_PlaceboSaturation - 50.0) / 40.0);
+	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
 	appPlayer->SetVideoSettings(vs);
   }
   else if(settingId == SETTING_LIB_PLACEBO_SDR_SATURATION)
@@ -915,6 +918,8 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	  vs.m_PlaceboBrightnessSdrHdr = std::round(val * 20.0) * 0.05;
 	else
 	  vs.m_PlaceboBrightnessSdrSdr = std::round(val * 20.0) * 0.05;
+	vs.m_PlaceboColorAdjustmentEnabled = true;
+	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
 	appPlayer->SetVideoSettings(vs);
 	}
   else if(settingId == SETTING_LIB_PLACEBO_CONTRAST)
@@ -932,6 +937,8 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	  vs.m_PlaceboContrastSdrHdr = std::round(val * 50.0) * 0.02;
 	else
 	  vs.m_PlaceboContrastSdrSdr = std::round(val * 50.0) * 0.02;
+	vs.m_PlaceboColorAdjustmentEnabled = true;
+	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
 	appPlayer->SetVideoSettings(vs);
 	}
   else if(settingId == SETTING_LIB_PLACEBO_VSR_GAMMA_CORRECTION)

@@ -26875,3 +26875,23 @@ msgstr ""
 msgctxt "#55418"
 msgid "Use automatic HDR tone mapping"
 msgstr ""
+
+msgctxt "#55419"
+msgid "Save as SDR 8-bit colour default"
+msgstr ""
+
+msgctxt "#55420"
+msgid "Save as SDR 10-bit colour default"
+msgstr ""
+
+msgctxt "#55421"
+msgid "Save as HDR 8-bit colour default"
+msgstr ""
+
+msgctxt "#55422"
+msgid "Save as HDR 10-bit colour default"
+msgstr ""
+
+msgctxt "#55423"
+msgid "Save these five adjustments for videos with this source format? Existing per-video settings are kept."
+msgstr ""

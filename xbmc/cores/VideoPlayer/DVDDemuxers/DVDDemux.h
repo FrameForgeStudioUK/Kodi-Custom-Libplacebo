@@ -167,6 +167,7 @@ public:
   int iBitsPerPixel = 0;
   int iBitRate = 0;
   int bitDepth = 0;
+  int encodedBitDepth = 0; // Unknown unless reported by the source.
 
   AVColorSpace colorSpace = AVCOL_SPC_UNSPECIFIED;
   AVColorRange colorRange = AVCOL_RANGE_UNSPECIFIED;

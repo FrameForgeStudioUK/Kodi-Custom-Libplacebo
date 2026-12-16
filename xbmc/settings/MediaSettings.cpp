@@ -74,6 +74,8 @@ CVideoSettings CMediaSettings::GetDefaultVideoSettingsForPlayback() const
 void CMediaSettings::SetDefaultVideoSettings(const CVideoSettings& videoSettings)
 {
   m_defaultVideoSettings = videoSettings;
+  m_defaultVideoSettings.m_inheritSourceColour = true;
+  m_defaultVideoSettings.m_sourceColourEdited = false;
   m_defaultVideoSettings.m_PlaceboSkinZoomHint = 0;
   m_defaultVideoSettings.m_PlaceboShadersHooks = {};
 
@@ -121,6 +123,39 @@ void CMediaSettings::SetDefaultColourLevels(bool hdrSource, const CVideoSettings
     defaults.m_PlaceboContrastSdrHdr = level(settings.m_PlaceboContrastSdrHdr);
   }
   CPLHelper::UpdateLibPLaceboParamsFromVideoSettings(defaults);
+}
+
+namespace
+{
+constexpr std::array<const char*, 4> SOURCE_COLOUR_NAMES{"sdr8", "sdr10", "hdr8", "hdr10"};
+
+std::optional<size_t> SourceColourIndex(bool hdr, int depth)
+{
+  if (depth != 8 && depth != 10)
+    return std::nullopt;
+  return (hdr ? 2 : 0) + (depth == 10 ? 1 : 0);
+}
+} // namespace
+
+bool CMediaSettings::SetSourceColourDefault(bool hdr, int encodedDepth,
+                                           const SourceColourLevels& levels)
+{
+  const auto index = SourceColourIndex(hdr, encodedDepth);
+  if (!index)
+    return false;
+  std::unique_lock lock(m_critical);
+  m_sourceColourDefaults[*index] = levels;
+  return true;
+}
+
+std::optional<SourceColourLevels> CMediaSettings::GetSourceColourDefault(bool hdr,
+                                                                         int encodedDepth) const
+{
+  const auto index = SourceColourIndex(hdr, encodedDepth);
+  if (!index)
+    return std::nullopt;
+  std::unique_lock lock(m_critical);
+  return m_sourceColourDefaults[*index];
 }
 
 bool CMediaSettings::LoadVideoSettings(const TiXmlNode* settings, CVideoSettings& vs)
@@ -209,6 +244,24 @@ bool CMediaSettings::Load(const TiXmlNode *settings)
     if (!XMLUtils::GetFloat(pElement, "tonemapparam", m_defaultVideoSettings.m_ToneMapParam, 0.1f, 5.0f))  m_defaultVideoSettings.m_ToneMapParam = 1.0f;
   }
 
+  m_sourceColourDefaults = {};
+  if (const auto* profiles = settings->FirstChildElement("sourcecolourdefaults"))
+  {
+    for (size_t i = 0; i < SOURCE_COLOUR_NAMES.size(); ++i)
+    {
+      if (const auto* profile = profiles->FirstChildElement(SOURCE_COLOUR_NAMES[i]))
+      {
+        SourceColourLevels levels;
+        XMLUtils::GetBoolean(profile, "enabled", levels.enabled);
+        XMLUtils::GetFloat(profile, "brightness", levels.brightness, 0.0f, 100.0f);
+        XMLUtils::GetFloat(profile, "contrast", levels.contrast, 0.0f, 100.0f);
+        XMLUtils::GetFloat(profile, "gamma", levels.gamma, 0.0f, 100.0f);
+        XMLUtils::GetFloat(profile, "saturation", levels.saturation, 0.0f, 100.0f);
+        XMLUtils::GetFloat(profile, "hue", levels.hue, 0.0f, 360.0f);
+        m_sourceColourDefaults[i] = levels;
+      }
+    }
+  }
   CPLHelper::LoadLibplaceboSettings(m_defaultVideoSettings, pElement);
   CPLHelper::UpdateLibPLaceboParamsFromVideoSettings(m_defaultVideoSettings);
   //clCPLHelper::SetVideoSettings(m_defaultVideoSettings);
@@ -366,6 +419,24 @@ bool CMediaSettings::Save(TiXmlNode *settings) const
   XMLUtils::SetFloat(pNode, "tonemapparam", m_defaultVideoSettings.m_ToneMapParam);
 
   CPLHelper::SaveLibplaceboSettings(m_defaultVideoSettings, pNode);
+
+  TiXmlElement profiles("sourcecolourdefaults");
+  for (size_t i = 0; i < SOURCE_COLOUR_NAMES.size(); ++i)
+  {
+    if (const auto& levels = m_sourceColourDefaults[i])
+    {
+      TiXmlElement profile(SOURCE_COLOUR_NAMES[i]);
+      XMLUtils::SetBoolean(&profile, "enabled", levels->enabled);
+      XMLUtils::SetFloat(&profile, "brightness", levels->brightness);
+      XMLUtils::SetFloat(&profile, "contrast", levels->contrast);
+      XMLUtils::SetFloat(&profile, "gamma", levels->gamma);
+      XMLUtils::SetFloat(&profile, "saturation", levels->saturation);
+      XMLUtils::SetFloat(&profile, "hue", levels->hue);
+      profiles.InsertEndChild(profile);
+    }
+  }
+  if (profiles.FirstChild() && !settings->InsertEndChild(profiles))
+    return false;
 
   // default audio settings for dsp addons
   TiXmlElement audioSettingsNode("defaultaudiosettings");

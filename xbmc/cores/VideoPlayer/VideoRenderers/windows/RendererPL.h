@@ -206,6 +206,8 @@ private:
   CD3DTexture m_SoftwareUploadStagingTexture;
 
   static inline bool m_bHdrIn;
+  int m_encodedBitDepth{0};
+  bool m_encodedHdr{false};
   static inline bool m_bHdrOut;
   pl_color_space m_colorSpace;
   pl_color_space hint = {};

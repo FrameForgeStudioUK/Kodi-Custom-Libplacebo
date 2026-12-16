@@ -12,6 +12,7 @@
 #include <VideoRenderers/HwDecRender/DXVAEnumeratorHD.h>
 #include "DVDCodecs/Video/DVDVideoCodec.h"
 #include "rendering/dx/RenderContext.h"
+#include "settings/MediaSettings.h"
 #include "utils/TimeUtils.h"
 #include "utils/log.h"
 #include "windowing/GraphicContext.h"
@@ -364,6 +365,9 @@ bool CRendererPL::Configure(const VideoPicture& picture, float fps, unsigned ori
   // Init logs and other stuff
   if (!PL::PLInstance::Get()->Init())
     return false;
+
+  m_encodedBitDepth = picture.encodedBitDepth;
+  m_encodedHdr = picture.encodedHdr;
 
   // Set up color space based on picture metadata
   m_colorSpace = pl_color_space{
@@ -1231,6 +1235,12 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   pl_frame frameOut{};
   pl_frame frameIn{};
   CVideoSettings videoSettings = m_videoSettings;  //cl take a copy, we might change a few settings and don't want to have to revert
+  const auto sourceProfile = videoSettings.m_inheritSourceColour
+                                 ? CMediaSettings::GetInstance().GetSourceColourDefault(
+                                       m_encodedHdr, m_encodedBitDepth)
+                                 : std::nullopt;
+  if (sourceProfile)
+    videoSettings.ApplySourceColourLevels(m_encodedHdr, m_bHdrOut, *sourceProfile);
   pl_render_params* params = &videoSettings.m_placeboOptions->getPlOptions()->params;
   CPLHelper::InitializeShaders(PL::PLInstance::Get()->GetGpu());  //cl here for now, race condition with the loading of videoSettings...
 
@@ -1543,7 +1553,8 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   pl_options opt = videoSettings.m_placeboOptions->getPlOptions();
   if(videoSettings.m_PlaceboUseHdrForSdr && !pl_color_transfer_is_hdr(frameIn.color.transfer) && pl_color_transfer_is_hdr(frameOut.color.transfer))
   {
-	opt->color_adjustment.saturation = pow(10.0, (videoSettings.m_PlaceboSdrSaturation - 50.0) / 40.0);
+	if (!sourceProfile)
+	  opt->color_adjustment.saturation = pow(10.0, (videoSettings.m_PlaceboSdrSaturation - 50.0) / 40.0);
 	opt->color_map_params.inverse_tone_mapping = videoSettings.m_PlaceboSdrColorMapInverseToneMapping;
 	opt->color_map_params.gamut_expansion = videoSettings.m_PlaceboSdrColorMapGamutExpansion;
 	opt->color_map_params.gamut_mapping = videoSettings.m_PlaceboSdrColorMapGamutMapping == -1 ? NULL : pl_gamut_map_functions [videoSettings.m_PlaceboSdrColorMapGamutMapping];
@@ -1583,18 +1594,19 @@ void CRendererPL::Render(CD3DTexture& target, CRect& sourceRect, CPoint(&destPoi
   m_bHdrIn = pl_color_transfer_is_hdr(frameIn.color.transfer);
   if (videoSettings.m_PlaceboColorAdjustmentEnabled)
   {
-  if(m_bHdrIn && m_bHdrOut)
+  const bool colourSourceHdr = m_encodedBitDepth > 0 ? m_encodedHdr : m_bHdrIn;
+  if (colourSourceHdr && m_bHdrOut)
   {
 	opt->color_adjustment.brightness = CPLHelper::BrightnessKodi2Pl(videoSettings.m_PlaceboBrightnessHdrHdr);
 	opt->color_adjustment.contrast = CPLHelper::ContrastKodi2Pl(videoSettings.m_PlaceboContrastHdrHdr);
 
   } 
-  else if(m_bHdrIn && !m_bHdrOut)
+  else if (colourSourceHdr && !m_bHdrOut)
   {
 	opt->color_adjustment.brightness = CPLHelper::BrightnessKodi2Pl(videoSettings.m_PlaceboBrightnessHdrSdr);
 	opt->color_adjustment.contrast = CPLHelper::ContrastKodi2Pl(videoSettings.m_PlaceboContrastHdrSdr);
   } 
-  else if(!m_bHdrIn && m_bHdrOut) 
+  else if (!colourSourceHdr && m_bHdrOut)
   {
 	opt->color_adjustment.brightness = CPLHelper::BrightnessKodi2Pl(videoSettings.m_PlaceboBrightnessSdrHdr);
 	opt->color_adjustment.contrast = CPLHelper::ContrastKodi2Pl(videoSettings.m_PlaceboContrastSdrHdr);

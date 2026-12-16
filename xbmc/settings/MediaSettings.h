@@ -16,7 +16,9 @@
 #include "settings/lib/ISettingsHandler.h"
 #include "threads/CriticalSection.h"
 
+#include <array>
 #include <map>
+#include <optional>
 #include <string>
 
 constexpr int VOLUME_DRC_MINIMUM = 0; // 0dB
@@ -52,6 +54,8 @@ public:
   CVideoSettings GetDefaultVideoSettingsForPlayback() const;
   void SetDefaultVideoSettings(const CVideoSettings& settings);
   void SetDefaultColourLevels(bool hdrSource, const CVideoSettings& settings);
+  bool SetSourceColourDefault(bool hdr, int encodedDepth, const SourceColourLevels& levels);
+  std::optional<SourceColourLevels> GetSourceColourDefault(bool hdr, int encodedDepth) const;
 
 
   const CGameSettings& GetDefaultGameSettings() const { return m_defaultGameSettings; }
@@ -124,6 +128,7 @@ protected:
 
 private:
   CVideoSettings m_defaultVideoSettings;
+  std::array<std::optional<SourceColourLevels>, 4> m_sourceColourDefaults;
 
   CGameSettings m_defaultGameSettings;
   CGameSettings m_currentGameSettings;

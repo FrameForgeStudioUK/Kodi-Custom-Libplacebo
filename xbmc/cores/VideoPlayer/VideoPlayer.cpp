@@ -694,6 +694,7 @@ void CSelectionStreams::Update(const std::shared_ptr<CDVDInputStream>& input,
         s.stereo_mode = vstream->stereo_mode;
         s.bitrate = vstream->iBitRate;
         s.hdrType = vstream->hdr_type;
+        s.encodedBitDepth = vstream->encodedBitDepth;
         s.dovi = vstream->dovi;
         s.fpsRate = static_cast<uint32_t>(vstream->iFpsRate);
         s.fpsScale = static_cast<uint32_t>(vstream->iFpsScale);
@@ -6559,6 +6560,7 @@ void CVideoPlayer::GetVideoStreamInfo(int streamId, VideoStreamInfo& info) const
   info.stereoMode = s.stereo_mode;
   info.flags = s.flags;
   info.hdrType = s.hdrType;
+  info.encodedBitDepth = s.encodedBitDepth;
   if (info.hdrType == StreamHdrType::HDR_TYPE_DOLBYVISION)
   {
     if (info.hdrDetail.length() == 0)

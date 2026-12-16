@@ -41,6 +41,8 @@ void VideoPicture::Reset()
   color_primaries = AVColorPrimaries::AVCOL_PRI_UNSPECIFIED;
   color_transfer = AVCOL_TRC_UNSPECIFIED;
   colorBits = 8;
+  encodedBitDepth = 0;
+  encodedHdr = false;
   stereoMode.clear();
 
   qp_table = nullptr;
@@ -102,5 +104,6 @@ bool VideoPicture::IsSameParams(const VideoPicture& pic) const
          this->iDisplayWidth == pic.iDisplayWidth && this->iDisplayHeight == pic.iDisplayHeight &&
          this->stereoMode == pic.stereoMode && this->color_primaries == pic.color_primaries &&
          this->color_transfer == pic.color_transfer && this->hdrType == pic.hdrType &&
+         this->encodedBitDepth == pic.encodedBitDepth && this->encodedHdr == pic.encodedHdr &&
          CompareDisplayMetadata(pic);
 }

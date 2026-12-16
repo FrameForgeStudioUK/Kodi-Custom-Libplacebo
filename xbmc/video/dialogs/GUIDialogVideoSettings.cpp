@@ -112,8 +112,8 @@ using namespace XFILE;
 #define SETTING_VIDEO_LIBPLACEBO          "video.libplacebo"
 
 #define SETTING_VIDEO_MAKE_DEFAULT          "video.save"
-#define SETTING_VIDEO_SAVE_COLOUR_SDR       "video.save.colour.sdr"
-#define SETTING_VIDEO_SAVE_COLOUR_HDR       "video.save.colour.hdr"
+#define SETTING_VIDEO_SAVE_SOURCE_COLOUR    "video.save.colour.source"
+#define SETTING_LIB_PLACEBO_ADJUST_GAMMA    "video.libplacebo.adjustment.gamma"
 #define SETTING_VIDEO_AUTOMATIC_TONE_MAP    "video.colour.automatic"
 #define SETTING_VIDEO_RESET_FILE_TO_DEFAULT "video.reset_file_to_default"
 #define SETTING_VIDEO_CALIBRATION           "video.calibration"
@@ -302,6 +302,55 @@ CGUIDialogVideoSettings::CGUIDialogVideoSettings()
 CGUIDialogVideoSettings::~CGUIDialogVideoSettings() = default;
 
 
+namespace
+{
+struct SourceColourContext
+{
+  bool hdrIn{false};
+  bool hdrOut{false};
+  int bitDepth{0};
+};
+
+SourceColourContext ReadSourceColourContext(CApplicationPlayer& player)
+{
+  SourceColourContext context;
+  player.GetRendererIOFormat(context.hdrIn, context.hdrOut);
+  VideoStreamInfo info;
+  player.GetVideoStreamInfo(player.GetVideoStream(), info);
+  if (info.valid && info.encodedBitDepth > 0)
+  {
+    context.bitDepth = info.encodedBitDepth;
+    context.hdrIn = info.hdrType != StreamHdrType::HDR_TYPE_NONE;
+  }
+  return context;
+}
+
+int SaveSourceLabel(const SourceColourContext& context)
+{
+  if (context.bitDepth == 8)
+    return context.hdrIn ? 55421 : 55419;
+  if (context.bitDepth == 10)
+    return context.hdrIn ? 55422 : 55420;
+  return 0;
+}
+
+SourceColourLevels ReadEffectiveColour(const CVideoSettings& settings,
+                                       const SourceColourContext& context)
+{
+  if (settings.m_inheritSourceColour)
+  {
+    if (auto levels = CMediaSettings::GetInstance().GetSourceColourDefault(context.hdrIn,
+                                                                           context.bitDepth))
+      return *levels;
+  }
+
+  auto levels = settings.GetSourceColourLevels(context.hdrIn, context.hdrOut);
+  if (!context.hdrIn && context.hdrOut && settings.m_PlaceboUseHdrForSdr)
+    levels.saturation = settings.m_PlaceboSdrSaturation;
+  return levels;
+}
+} // namespace
+
 void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSetting>& setting)
 {
   if (setting == NULL)
@@ -336,6 +385,42 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 
     appPlayer->SetFFmpegVideoFilters(vs.m_FFmpegDenoiseEnabled, vs.m_FFmpegDenoiseStrength,
                                     vs.m_FFmpegSharpenEnabled, vs.m_FFmpegSharpenStrength);
+    return;
+  }
+
+  if (settingId == SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED ||
+      settingId == SETTING_LIB_PLACEBO_BRIGHTNESS || settingId == SETTING_LIB_PLACEBO_CONTRAST ||
+      settingId == SETTING_LIB_PLACEBO_ADJUST_GAMMA || settingId == SETTING_LIB_PLACEBO_HUE ||
+      settingId == SETTING_LIB_PLACEBO_SATURATION)
+  {
+    const auto context = ReadSourceColourContext(*appPlayer);
+    auto levels = ReadEffectiveColour(vs, context);
+    if (settingId == SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED)
+      levels.enabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
+    else
+    {
+      const float value = std::static_pointer_cast<const CSettingNumber>(setting)->GetValue();
+      levels.enabled = true;
+      if (settingId == SETTING_LIB_PLACEBO_BRIGHTNESS)
+        levels.brightness = value;
+      else if (settingId == SETTING_LIB_PLACEBO_CONTRAST)
+        levels.contrast = value;
+      else if (settingId == SETTING_LIB_PLACEBO_ADJUST_GAMMA)
+        levels.gamma = value;
+      else if (settingId == SETTING_LIB_PLACEBO_HUE)
+        levels.hue = value;
+      else
+        levels.saturation = value;
+    }
+
+    vs.m_inheritSourceColour = false;
+    vs.m_sourceColourEdited = true;
+    vs.ApplySourceColourLevels(context.hdrIn, context.hdrOut, levels);
+    if (!context.hdrIn && context.hdrOut && vs.m_PlaceboUseHdrForSdr)
+      vs.m_PlaceboSdrSaturation = levels.saturation;
+    appPlayer->SetVideoSettings(vs);
+    if (levels.enabled && settingId != SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED)
+      GetSettingsManager()->SetBool(SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, true);
     return;
   }
 
@@ -457,15 +542,6 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	vs.m_StereoInvert = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
 	appPlayer->SetVideoSettings(vs);
   }
-  else if (settingId == SETTING_LIB_PLACEBO_SATURATION)
-  {
-	vs.m_PlaceboSaturation = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-	// Editing a colour slider must take effect without a separate enable step.
-	vs.m_PlaceboColorAdjustmentEnabled = true;
-	m_placeboOptions->color_adjustment.saturation = pow(10.0, (vs.m_PlaceboSaturation - 50.0) / 40.0);
-	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
-	appPlayer->SetVideoSettings(vs);
-  }
   else if(settingId == SETTING_LIB_PLACEBO_SDR_SATURATION)
   {
 	vs.m_PlaceboSdrSaturation = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
@@ -481,12 +557,6 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	vs.m_PlaceboSdrColorMapInverseToneMapping = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
 	appPlayer->SetVideoSettings(vs);
   }
-  else if (settingId == SETTING_LIB_PLACEBO_HUE)
-  {
-	vs.m_PlaceboHue = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-	m_placeboOptions->color_adjustment.hue = fmod(vs.m_PlaceboHue, 360.0) * M_PI / 180.0;
-	appPlayer->SetVideoSettings(vs);
-  }
   else if (settingId == SETTING_LIB_PLACEBO_TEMPERATURE)
   {
 	vs.m_PlaceboTemperature = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
@@ -497,12 +567,6 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
   {
 	vs.m_PlaceboPeakDetectEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
 	m_placeboOptions->params.peak_detect_params = vs.m_PlaceboPeakDetectEnabled ? &m_placeboOptions->peak_detect_params : NULL;
-	appPlayer->SetVideoSettings(vs);
-  }
-  else if (settingId == SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED)
-  {
-	vs.m_PlaceboColorAdjustmentEnabled = std::static_pointer_cast<const CSettingBool>(setting)->GetValue();
-	m_placeboOptions->params.color_adjustment = vs.m_PlaceboColorAdjustmentEnabled ? &m_placeboOptions->color_adjustment : NULL;
 	appPlayer->SetVideoSettings(vs);
   }
   else if (settingId == SETTING_LIB_PLACEBO_PEAK_DETECT_PARAMS_SMOOTHING_PERIOD)
@@ -908,46 +972,6 @@ void CGUIDialogVideoSettings::OnSettingChanged(const std::shared_ptr<const CSett
 	vs.m_PlaceboCropBottom = static_cast<int>(std::static_pointer_cast<const CSettingInt>(setting)->GetValue());
 	appPlayer->SetVideoSettings(vs);
   }
-  else if(settingId == SETTING_LIB_PLACEBO_BRIGHTNESS)
-  {
-	float val = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-
-	bool bHdrIn = true;;
-	bool bHdrOut = true;
-	appPlayer->GetRendererIOFormat(bHdrIn, bHdrOut);
-	if(bHdrIn && bHdrOut)
-	  vs.m_PlaceboBrightnessHdrHdr = std::round(val * 20.0) * 0.05;
-	else if (bHdrIn && !bHdrOut)
-	  vs.m_PlaceboBrightnessHdrSdr = std::round(val * 20.0) * 0.05;
-	else if(!bHdrIn && bHdrOut)
-	  vs.m_PlaceboBrightnessSdrHdr = std::round(val * 20.0) * 0.05;
-	else
-	  vs.m_PlaceboBrightnessSdrSdr = std::round(val * 20.0) * 0.05;
-	vs.m_PlaceboColorAdjustmentEnabled = true;
-	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
-	appPlayer->SetVideoSettings(vs);
-	GetSettingsManager()->SetBool(SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, true);
-	}
-  else if(settingId == SETTING_LIB_PLACEBO_CONTRAST)
-  {
-	float val = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-
-	bool bHdrIn = true;;
-	bool bHdrOut = true;
-	appPlayer->GetRendererIOFormat(bHdrIn, bHdrOut);
-	if(bHdrIn && bHdrOut)
-	  vs.m_PlaceboContrastHdrHdr = std::round(val * 50.0) * 0.02;
-	else if (bHdrIn && !bHdrOut)
-	  vs.m_PlaceboContrastHdrSdr = std::round(val * 50.0) * 0.02;
-	else if(!bHdrIn && bHdrOut)
-	  vs.m_PlaceboContrastSdrHdr = std::round(val * 50.0) * 0.02;
-	else
-	  vs.m_PlaceboContrastSdrSdr = std::round(val * 50.0) * 0.02;
-	vs.m_PlaceboColorAdjustmentEnabled = true;
-	m_placeboOptions->params.color_adjustment = &m_placeboOptions->color_adjustment;
-	appPlayer->SetVideoSettings(vs);
-	GetSettingsManager()->SetBool(SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, true);
-	}
   else if(settingId == SETTING_LIB_PLACEBO_VSR_GAMMA_CORRECTION)
   {
 	vs.m_PlaceboVsrGammaCorrection = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
@@ -1513,25 +1537,22 @@ void CGUIDialogVideoSettings::OnSettingAction(const std::shared_ptr<const CSetti
     appPlayer->SetVideoSettings(vs);
     SetupView();
   }
-  else if (settingId == SETTING_VIDEO_SAVE_COLOUR_SDR ||
-           settingId == SETTING_VIDEO_SAVE_COLOUR_HDR)
+  else if (settingId == SETTING_VIDEO_SAVE_SOURCE_COLOUR)
   {
-    const bool hdrSource = settingId == SETTING_VIDEO_SAVE_COLOUR_HDR;
     const auto settingsComponent = CServiceBroker::GetSettingsComponent();
     if (settingsComponent->GetProfileManager()->GetMasterProfile().getLockMode() !=
             LockMode::EVERYONE &&
         !g_passwordManager.CheckSettingLevelLock(::SettingLevel::Expert))
       return;
 
-    bool hdrIn = false;
-    bool hdrOut = false;
-    appPlayer->GetRendererIOFormat(hdrIn, hdrOut);
-    if (hdrIn == hdrSource &&
-        CGUIDialogYesNo::ShowAndGetInput(CVariant(hdrSource ? 55416 : 55415), CVariant(55417)))
+    const auto context = ReadSourceColourContext(*appPlayer);
+    const int label = SaveSourceLabel(context);
+    if (label != 0 && CGUIDialogYesNo::ShowAndGetInput(CVariant(label), CVariant(55423)))
     {
-      CMediaSettings::GetInstance().SetDefaultColourLevels(hdrSource, vs);
+      CMediaSettings::GetInstance().SetSourceColourDefault(context.hdrIn, context.bitDepth,
+                                                           ReadEffectiveColour(vs, context));
       if (!settingsComponent->GetSettings()->Save())
-        CLog::Log(LOGERROR, "Failed to save default video colour levels");
+        CLog::Log(LOGERROR, "Failed to save source colour default");
     }
   }
   else if (settingId == SETTING_VIDEO_MAKE_DEFAULT)
@@ -2036,7 +2057,7 @@ void CGUIDialogVideoSettings::InitializeSettings()
   CreateGroup(groupOptions, hdrCategory);
   CreateGroup(groupNativeColour, hdrCategory);
   CreateGroup(groupRTX, advancedCategory);
-  CreateGroup(groupColorAjustment, category);
+  CreateGroup(groupColorAjustment, hdrCategory);
   CreateGroup(groupNativeColourAdjustment, advancedCategory);
   CreateGroup(groupPeakDetect, advancedCategory);
   CreateGroup(groupColorMap, advancedCategory);
@@ -2247,54 +2268,33 @@ void CGUIDialogVideoSettings::InitializeSettings()
 	entries.emplace_back(55321, static_cast<int>(SettinglibPlaceboTargetColorspaceHintMode::SOURCE_DYNAMIC));
 	AddSpinner(groupOptions, SETTING_LIB_PLACEBO_TARGET_COLORSPACE_HINT_MODE, 55318, SettingLevel::Expert, videoSettings.m_PlaceboTargetColorspaceHintMode, entries);
 
-	// Color_Adjustment
-	AddToggle(groupColorAjustment, SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, 55221, SettingLevel::Basic, videoSettings.m_PlaceboColorAdjustmentEnabled);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_BRIGHTNESS, 464, SettingLevel::Basic, static_cast<int>(videoSettings.m_Brightness), 14047, 1, 464, false);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_CONTRAST, 465, SettingLevel::Basic, static_cast<int>(videoSettings.m_Contrast), 14047, 1, 465, false);
-	//AddPercentageSlider(groupColorAjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, static_cast<int>(videoSettings.m_Gamma), 14047, 1, 466, false);
-
-	float brightness;
-	float contrast;
-	bool bHdrIn = true;;
-	bool bHdrOut = true;
-	appPlayer->GetRendererIOFormat(bHdrIn, bHdrOut);
-	if(!bHdrIn && !bHdrOut)
-	{
-	  brightness = videoSettings.m_PlaceboBrightnessSdrSdr;
-	  contrast = videoSettings.m_PlaceboContrastSdrSdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55371, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55371, false);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55372, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55372, false);
-	}
-	else if(bHdrIn && bHdrOut)
-	{
-	  brightness = videoSettings.m_PlaceboBrightnessHdrHdr;
-	  contrast = videoSettings.m_PlaceboContrastHdrHdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55373, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55373, false);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55374, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55374, false);
-	}
-	else if(bHdrIn && !bHdrOut)
-	{
-	  brightness = videoSettings.m_PlaceboBrightnessHdrSdr;
-	  contrast = videoSettings.m_PlaceboContrastHdrSdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55375, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55375, false);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55376, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55376, false);
-	}
-	else if(!bHdrIn && bHdrOut)
-	{
-	  brightness = videoSettings.m_PlaceboBrightnessSdrHdr;
-	  contrast = videoSettings.m_PlaceboContrastSdrHdr;
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, 55377, SettingLevel::Basic, brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f, 55377, false);
-	  AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, 55378, SettingLevel::Basic, contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f, 55378, false);
-	}
-    if (bHdrIn)
+    // Keep the video visible with the same popup slider used by the FFmpeg filters.
+    const auto colourContext = ReadSourceColourContext(*appPlayer);
+    const auto levels = ReadEffectiveColour(videoSettings, colourContext);
+    const int brightnessLabel = colourContext.hdrIn ? (colourContext.hdrOut ? 55373 : 55375)
+                                                    : (colourContext.hdrOut ? 55377 : 55371);
+    const int contrastLabel = brightnessLabel + 1;
+    AddToggle(groupColorAjustment, SETTING_LIB_PLACEBO_COLOR_ADJUSTMENT_ENABLED, 55221,
+              SettingLevel::Basic, levels.enabled);
+    AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_BRIGHTNESS, brightnessLabel,
+              SettingLevel::Basic, levels.brightness, "{:6.2f}", 0.0f, 0.05f, 100.0f,
+              brightnessLabel, usePopup);
+    AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_CONTRAST, contrastLabel,
+              SettingLevel::Basic, levels.contrast, "{:6.2f}", 0.0f, 0.02f, 100.0f,
+              contrastLabel, usePopup);
+    AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_ADJUST_GAMMA, 466, SettingLevel::Basic,
+              levels.gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, usePopup);
+    AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic,
+              levels.saturation, "{:4.1f}", 0.0f, 0.5f, 100.0f, 55210, usePopup);
+    AddSlider(groupColorAjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, levels.hue,
+              "{:3.0f}", 0.0f, 1.0f, 360.0f, 55222, usePopup);
+    if (const int label = SaveSourceLabel(colourContext); label != 0)
+      AddButton(groupColorAjustment, SETTING_VIDEO_SAVE_SOURCE_COLOUR, label, SettingLevel::Basic);
+    if (colourContext.hdrIn)
       AddButton(groupColorAjustment, SETTING_VIDEO_AUTOMATIC_TONE_MAP, 55418, SettingLevel::Basic);
-    AddButton(groupColorAjustment,
-              bHdrIn ? SETTING_VIDEO_SAVE_COLOUR_HDR : SETTING_VIDEO_SAVE_COLOUR_SDR,
-              bHdrIn ? 55416 : 55415, SettingLevel::Basic);
-	AddSlider(groupNativeColourAdjustment, SETTING_VIDEO_GAMMA, 466, SettingLevel::Basic, videoSettings.m_Gamma, "{:5.1f}", 0.0f, 0.1f, 100.0f, 466, false);
-	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_HUE, 55222, SettingLevel::Basic, videoSettings.m_PlaceboHue, "{0:3.0f}", (float)0.0, (float)1.0, (float)360.0, 55222, false);
-	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_SATURATION, 55210, SettingLevel::Basic, videoSettings.m_PlaceboSaturation, "{0:4.1f}", (float)0.0, (float)0.5, (float)100.0, 55210, false);
-	AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212, SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{0:6.0f}K", (float)1700, (float)10.0, (float)10000, 55212, false);
+    AddSlider(groupNativeColourAdjustment, SETTING_LIB_PLACEBO_TEMPERATURE, 55212,
+              SettingLevel::Basic, videoSettings.m_PlaceboTemperature, "{:6.0f}K", 1700.0f, 10.0f,
+              10000.0f, 55212, false);
 
 	// Peak_Detection
 	// cl parameters range conversion..., not just this group

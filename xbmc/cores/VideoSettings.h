@@ -330,6 +330,18 @@ enum VS_PLACEBO_SZ_POSITION {
   VS_SZ_POSITION_MIDDLE_LEFT
 };
 
+struct SourceColourLevels
+{
+  bool enabled{false};
+  float brightness{50.0f};
+  float contrast{50.0f};
+  float gamma{20.0f};
+  float saturation{50.0f};
+  float hue{0.0f};
+
+  bool operator==(const SourceColourLevels&) const = default;
+};
+
 class CVideoSettings
 {
 public:
@@ -564,6 +576,12 @@ public:
   bool m_PlaceboDebugOsd = false;
   bool m_PlaceboVideoDebugOsd = false;  
   bool m_PlaceboDebugHide = false;
+
+  // Fresh files may inherit the matching source profile. An existing title's settings win.
+  bool m_inheritSourceColour{true};
+  bool m_sourceColourEdited{false};
+  SourceColourLevels GetSourceColourLevels(bool hdrIn, bool hdrOut) const;
+  void ApplySourceColourLevels(bool hdrIn, bool hdrOut, const SourceColourLevels& levels);
 
   std::optional<bool>
       m_isDefaultVideoSettings; //!< true: default video settings, false: video specific

@@ -517,6 +517,8 @@ void CApplicationPlayerCallback::RequestVideoSettings(const CFileItem& fileItem)
 
     if (!dbs.GetVideoSettings(fileItem, vs))
       vs = defaults;
+    else
+      vs.m_inheritSourceColour = false;
     dbs.Close();
   }
 
@@ -530,7 +532,8 @@ void CApplicationPlayerCallback::StoreVideoSettings(const CFileItem& fileItem,
   CVideoDatabase dbs;
   if (dbs.Open())
   {
-    if (vs != CMediaSettings::GetInstance().GetDefaultVideoSettingsForPlayback())
+    if (vs.m_sourceColourEdited ||
+        vs != CMediaSettings::GetInstance().GetDefaultVideoSettingsForPlayback())
     {
       dbs.SetVideoSettings(fileItem, vs);
     }

@@ -1109,6 +1109,8 @@ CVideoPlayerVideo::EOutputState CVideoPlayerVideo::OutputPicture(const VideoPict
   int orientation = sorient != 0 ? (sorient + m_hints.orientation) % 360
                                  : m_hints.orientation;
 
+  pPicture->encodedBitDepth = m_hints.encodedBitDepth;
+  pPicture->encodedHdr = m_hints.hdrType != StreamHdrType::HDR_TYPE_NONE;
   if (!m_renderManager.Configure(*pPicture,
                                 static_cast<float>(config_framerate),
                                 orientation,

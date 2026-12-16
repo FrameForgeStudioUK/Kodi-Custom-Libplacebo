@@ -1961,6 +1961,9 @@ CDemuxStream* CDVDDemuxFFmpeg::AddStream(int streamIdx)
             av_pix_fmt_desc_get(static_cast<AVPixelFormat>(pStream->codecpar->format));
         if (desc != nullptr)
           st->bitDepth = desc->comp[0].depth;
+        st->encodedBitDepth = pStream->codecpar->bits_per_raw_sample > 0
+                                  ? pStream->codecpar->bits_per_raw_sample
+                                  : (desc && desc->nb_components ? desc->comp[0].depth : 0);
 
         st->colorPrimaries = pStream->codecpar->color_primaries;
         st->colorSpace = pStream->codecpar->color_space;

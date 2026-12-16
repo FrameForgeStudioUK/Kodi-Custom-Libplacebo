@@ -79,6 +79,7 @@ void CDVDStreamInfo::Clear()
 
   orientation = 0;
   bitdepth = 0;
+  encodedBitDepth = 0;
 }
 
 bool CDVDStreamInfo::Equal(const CDVDStreamInfo& right, int compare)
@@ -108,6 +109,7 @@ bool CDVDStreamInfo::Equal(const CDVDStreamInfo& right, int compare)
   || forced_aspect != right.forced_aspect
   || bitsperpixel != right.bitsperpixel
   || bitdepth != right.bitdepth
+  || encodedBitDepth != right.encodedBitDepth
   || vfr != right.vfr
   || hdrType != right.hdrType
   || colorSpace != right.colorSpace
@@ -226,6 +228,7 @@ void CDVDStreamInfo::Assign(const CDVDStreamInfo& right, bool withextradata)
   orientation = right.orientation;
   bitsperpixel = right.bitsperpixel;
   bitdepth = right.bitdepth;
+  encodedBitDepth = right.encodedBitDepth;
   vfr = right.vfr;
   codecOptions = right.codecOptions;
   hdrType = right.hdrType;
@@ -296,6 +299,7 @@ void CDVDStreamInfo::Assign(const CDemuxStream& right, bool withextradata)
     orientation = stream->iOrientation;
     bitsperpixel = stream->iBitsPerPixel;
     bitdepth = stream->bitDepth;
+    encodedBitDepth = stream->encodedBitDepth;
     hdrType = stream->hdr_type;
     colorSpace = stream->colorSpace;
     colorRange = stream->colorRange;

@@ -71,6 +71,8 @@ public:
   AVColorPrimaries m_originalColorPrimaries;
   AVColorTransferCharacteristic color_transfer;
   unsigned int colorBits = 8;
+  int encodedBitDepth = 0;
+  bool encodedHdr = false;
   std::string stereoMode;
 
   int8_t* qp_table;                //< Quantization parameters, primarily used by filters

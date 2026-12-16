@@ -15,6 +15,8 @@
 #include "VideoRenderers/LibPlacebo/PlHelper.h"
 #include "VideoRenderers/LibPlacebo/PlOptionsWrapper.h"
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <mutex>
 
 CVideoSettings::~CVideoSettings()
@@ -64,6 +66,8 @@ void CVideoSettings::copy(const CVideoSettings& other)
   m_Brightness = other.m_Brightness;
   m_Contrast = other.m_Contrast;
   m_Gamma = other.m_Gamma;
+  m_inheritSourceColour = other.m_inheritSourceColour;
+  m_sourceColourEdited = other.m_sourceColourEdited;
   m_Sharpness = other.m_Sharpness;
   m_FFmpegDenoiseEnabled = other.m_FFmpegDenoiseEnabled;
   m_FFmpegDenoiseStrength = other.m_FFmpegDenoiseStrength;
@@ -230,6 +234,47 @@ CVideoSettings::CVideoSettings()
   CPLHelper::UpdateVideoSettingsFromLibPLaceboParams(*this);
 
 
+}
+
+SourceColourLevels CVideoSettings::GetSourceColourLevels(bool hdrIn, bool hdrOut) const
+{
+  SourceColourLevels levels{m_PlaceboColorAdjustmentEnabled, 50.0f, 50.0f, m_Gamma,
+                            m_PlaceboSaturation, m_PlaceboHue};
+  if (hdrIn)
+  {
+    levels.brightness = hdrOut ? m_PlaceboBrightnessHdrHdr : m_PlaceboBrightnessHdrSdr;
+    levels.contrast = hdrOut ? m_PlaceboContrastHdrHdr : m_PlaceboContrastHdrSdr;
+  }
+  else
+  {
+    levels.brightness = hdrOut ? m_PlaceboBrightnessSdrHdr : m_PlaceboBrightnessSdrSdr;
+    levels.contrast = hdrOut ? m_PlaceboContrastSdrHdr : m_PlaceboContrastSdrSdr;
+  }
+  return levels;
+}
+
+void CVideoSettings::ApplySourceColourLevels(bool hdrIn, bool hdrOut,
+                                            const SourceColourLevels& levels)
+{
+  if (hdrIn)
+  {
+    (hdrOut ? m_PlaceboBrightnessHdrHdr : m_PlaceboBrightnessHdrSdr) = levels.brightness;
+    (hdrOut ? m_PlaceboContrastHdrHdr : m_PlaceboContrastHdrSdr) = levels.contrast;
+  }
+  else
+  {
+    (hdrOut ? m_PlaceboBrightnessSdrHdr : m_PlaceboBrightnessSdrSdr) = levels.brightness;
+    (hdrOut ? m_PlaceboContrastSdrHdr : m_PlaceboContrastSdrSdr) = levels.contrast;
+  }
+  m_PlaceboColorAdjustmentEnabled = levels.enabled;
+  m_Gamma = levels.gamma;
+  m_PlaceboSaturation = levels.saturation;
+  m_PlaceboHue = levels.hue;
+  auto opt = m_placeboOptions->getPlOptions();
+  opt->params.color_adjustment = levels.enabled ? &opt->color_adjustment : nullptr;
+  opt->color_adjustment.gamma = CPLHelper::GammaKodi2Pl(levels.gamma);
+  opt->color_adjustment.saturation = std::pow(10.0, (levels.saturation - 50.0) / 40.0);
+  opt->color_adjustment.hue = std::fmod(levels.hue, 360.0) * std::numbers::pi / 180.0;
 }
 
 void CVideoSettings::ResetRenderSettings(PlOptionsWrapper::reset_type type)

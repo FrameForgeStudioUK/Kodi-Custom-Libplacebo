@@ -85,6 +85,7 @@ struct VideoStreamInfo : StreamInfo
   StreamHdrType hdrType = StreamHdrType::HDR_TYPE_NONE;
   StreamHdrType hdrTypeAlt = StreamHdrType::HDR_TYPE_NONE;
   std::string hdrDetail;
+  int encodedBitDepth = 0;
   uint32_t fpsRate{0};
   uint32_t fpsScale{0};
 };

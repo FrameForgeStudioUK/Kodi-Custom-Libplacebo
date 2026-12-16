@@ -985,6 +985,9 @@ bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
     if (m_speed != 0)
       pts += m_picture.iDuration * m_speed / abs(m_speed);
 
+    // Keep source format metadata on the picture, including if output is retried.
+    m_picture.encodedBitDepth = m_hints.encodedBitDepth;
+    m_picture.encodedHdr = m_hints.hdrType != StreamHdrType::HDR_TYPE_NONE;
     m_outputSate = OutputPicture(&m_picture);
 
     if (m_outputSate == OUTPUT_AGAIN)
@@ -1109,8 +1112,6 @@ CVideoPlayerVideo::EOutputState CVideoPlayerVideo::OutputPicture(const VideoPict
   int orientation = sorient != 0 ? (sorient + m_hints.orientation) % 360
                                  : m_hints.orientation;
 
-  pPicture->encodedBitDepth = m_hints.encodedBitDepth;
-  pPicture->encodedHdr = m_hints.hdrType != StreamHdrType::HDR_TYPE_NONE;
   if (!m_renderManager.Configure(*pPicture,
                                 static_cast<float>(config_framerate),
                                 orientation,

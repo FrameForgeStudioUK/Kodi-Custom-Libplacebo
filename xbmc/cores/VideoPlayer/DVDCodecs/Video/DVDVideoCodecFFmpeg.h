@@ -41,6 +41,7 @@ public:
   void Reset() override;
   void Reopen() override;
   CDVDVideoCodec::VCReturn GetPicture(VideoPicture* pVideoPicture) override;
+  void SetSeekPreroll(bool discardPicture) override { m_seekPreroll = discardPicture; }
   const char* GetName() override { return m_name.c_str(); }; // m_name is never changed after open
   unsigned GetConvergeCount() override;
   unsigned GetAllowedReferences() override;
@@ -96,10 +97,13 @@ protected:
   EnhancementSettings ReadEnhancementSettings();
   bool UpdateDenoiseStrength(int strength);
   void ApplyEnhancement();
+  bool SetSharpenBypassed(bool bypass);
   bool OpenEnhancement(const EnhancementSettings& settings);
   void CloseEnhancement();
 
   std::optional<EnhancementInput> m_enhancementInput;
+  bool m_seekPreroll{false};
+  bool m_sharpenBypassed{false};
   std::chrono::steady_clock::time_point m_nextEnhancementStrengthUpdate{};
   AVFilterGraph* m_enhancementGraph = nullptr;
   AVFilterContext* m_enhancementSource = nullptr;

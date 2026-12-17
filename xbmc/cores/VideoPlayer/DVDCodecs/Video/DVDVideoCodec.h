@@ -199,6 +199,9 @@ public:
    */
   virtual VCReturn GetPicture(VideoPicture* pVideoPicture) = 0;
 
+  // The next GetPicture cannot produce a picture that will be displayed.
+  virtual void SetSeekPreroll(bool /*discardPicture*/) {}
+
   /**
    * will be called by video player indicating the playback speed. see DVD_PLAYSPEED_NORMAL,
    * DVD_PLAYSPEED_PAUSE and friends.

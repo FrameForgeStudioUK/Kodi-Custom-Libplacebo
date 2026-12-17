@@ -1679,6 +1679,7 @@ void CDVDVideoCodecFFmpeg::CloseEnhancement()
   m_enhancementSource = nullptr;
   m_enhancementSink = nullptr;
   m_enhancementInput.reset();
+  m_sharpenBypassed = false;
 }
 
 bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
@@ -1708,7 +1709,7 @@ bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
   }
   if (settings.sharpen)
   {
-    chain += StringUtils::Format(",unsharp=la={0:.1f}:ca={0:.1f}", settings.sharpen / 10.0);
+    chain += StringUtils::Format(",unsharp@sharpen=la={0:.1f}:ca={0:.1f}", settings.sharpen / 10.0);
   }
   chain += ",buffersink@sink";
 
@@ -1725,6 +1726,20 @@ bool CDVDVideoCodecFFmpeg::OpenEnhancement(const EnhancementSettings& settings)
   m_enhancementSource = avfilter_graph_get_filter(m_enhancementGraph, "buffer@source");
   m_enhancementSink = avfilter_graph_get_filter(m_enhancementGraph, "buffersink@sink");
   return m_enhancementSource && m_enhancementSink;
+}
+
+bool CDVDVideoCodecFFmpeg::SetSharpenBypassed(bool bypass)
+{
+  if (m_sharpenBypassed == bypass)
+    return true;
+
+  // Change only the stateless unsharp stage. Keep hqdn3d running with its existing history.
+  if (avfilter_graph_send_command(m_enhancementGraph, "unsharp@sharpen", "enable",
+                                  bypass ? "0" : "1", nullptr, 0, 0) < 0)
+    return false;
+
+  m_sharpenBypassed = bypass;
+  return true;
 }
 
 void CDVDVideoCodecFFmpeg::ApplyEnhancement()
@@ -1784,6 +1799,21 @@ void CDVDVideoCodecFFmpeg::ApplyEnhancement()
 
   if (!m_enhancementGraph)
     return;
+
+  if (m_enhancementInput->settings.sharpen && !SetSharpenBypassed(m_seekPreroll) &&
+      m_sharpenBypassed)
+  {
+    // A failure to bypass simply leaves the normal graph in use. A failure to restore
+    // requires a fresh graph so a visible picture is never passed through a disabled filter.
+    CloseEnhancement();
+    if (!OpenEnhancement(settings))
+    {
+      CLog::LogF(LOGWARNING, "Could not restore sharpening after seek");
+      CloseEnhancement();
+      return;
+    }
+    m_enhancementInput = input;
+  }
 
   av_frame_unref(m_pFilterFrame);
   if (av_buffersrc_add_frame_flags(m_enhancementSource, m_pFrame, AV_BUFFERSRC_FLAG_KEEP_REF) < 0 ||

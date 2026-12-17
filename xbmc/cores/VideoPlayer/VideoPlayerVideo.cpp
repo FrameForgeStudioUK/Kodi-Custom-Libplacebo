@@ -814,8 +814,17 @@ private:
 UniversalFlagPTSUpsampler5 upSampler;
 CPLHelper::CMonitor framePtsJitter(120);
 
+namespace
+{
+constexpr int MAX_SEEK_DROPPED_PICTURES = 250;
+}
+
 bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
 {
+  // Before the first kept packet, the drop guard below does not need a picture timestamp.
+  // Do not bypass sharpening once the guard could start accepting pictures again.
+  m_pVideoCodec->SetSeekPreroll(m_seekDropping &&
+                                m_seekDroppedPictures < MAX_SEEK_DROPPED_PICTURES);
   CDVDVideoCodec::VCReturn decoderState = m_pVideoCodec->GetPicture(&m_picture);
 
   if (decoderState == CDVDVideoCodec::VC_BUFFER)
@@ -957,7 +966,6 @@ bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
     // this either, as it would report the stream as started without a start time.
     if (m_seekDropping || m_seekDropBeforePts != DVD_NOPTS_VALUE)
     {
-      constexpr int MAX_SEEK_DROPPED_PICTURES = 250;
       const bool before = m_seekDropping || !hasTimestamp || m_picture.pts < m_seekDropBeforePts;
       if (before && ++m_seekDroppedPictures <= MAX_SEEK_DROPPED_PICTURES)
       {
